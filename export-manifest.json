@@ -7,7 +7,7 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "8e5e3a6a45a7574dd8df822e88031c8b3be13bc667836169a7a64639992ac1c4"
+      "sha256": "742a392b6c2ead4902dde370564dd6fd614f8ac4955555d4a5284fddec9d7901"
     },
     {
       "path": ".gitignore",
@@ -23,11 +23,11 @@
     },
     {
       "path": "CONTRIBUTING.md",
-      "sha256": "2da4b38e6291635b8d6f595e6c1e973fcf2bf121484f566603840e082f67cd4f"
+      "sha256": "1d374edb2409f6d6162a1b6d7da890951498d9db2ad5d220a375ba1583fceb98"
     },
     {
       "path": "README.md",
-      "sha256": "714481573a69df9249b432ae1f7d33e14e3750909467c5e3daedfa99acbfd40e"
+      "sha256": "eec49a8e7e5eacd5c15cb2ad9d0438ce8ee5f6ab7fba93455bc78e7b2445172d"
     },
     {
       "path": "SECURITY.md",
