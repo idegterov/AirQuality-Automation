@@ -1,0 +1,118 @@
+name: Product verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r scripts/requirements-tests.txt
+      - run: python3 -m unittest discover -s tests -v
+      - run: node --check config/www/air-quality-card.js && node --check config/www/room-air-card.js
+      - run: docker compose config --quiet && docker compose -f transport/mqtt/compose.yaml config --quiet
+      - name: Validate generated configuration and synthetic runtime
+        run: |
+          set -euo pipefail
+          python3 scripts/configure.py --settings settings.example.json --output runtime-check
+          python3 scripts/demo.py --output demo-runtime
+          image="$(docker compose config --images)"
+          docker pull "$image"
+          for dir in runtime-check demo-runtime; do
+            docker run --rm --network none -v "$PWD/$dir:/config" --entrypoint python3 "$image" -m homeassistant --script check_config -c /config
+          done
+          name="airquality-synthetic-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" --network none -v "$PWD/demo-runtime:/config" "$image" >/dev/null
+          docker exec -i "$name" python3 - < tests/ha_demo_smoke.py
+
+  browser-dashboard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+      - name: Render actual synthetic Home Assistant dashboard
+        run: |
+          set -euo pipefail
+          python3 scripts/demo.py --output runtime-browser
+          image="$(docker compose config --images)"
+          docker pull "$image"
+          name="airquality-browser-$GITHUB_RUN_ID"
+          # Join only the disposable container's network namespace. No host port or external network.
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" --network none -v "$PWD/runtime-browser:/config" "$image" >/dev/null
+          docker inspect -f '{{.HostConfig.NetworkMode}}' "$name" | grep -Fx none
+          pid="$(docker inspect -f '{{.State.Pid}}' "$name")"
+          test "$pid" -gt 0
+          python="$(command -v python3)"
+          sudo nsenter --target "$pid" --net -- sudo -u "$(id -un)" -H -- "$python" tests/ha_browser_smoke.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-dashboard
+          path: dashboard-synthetic.png
+          if-no-files-found: error
+          retention-days: 7
+
+  mqtt-transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install -r scripts/requirements-qingping-ble.txt
+      - name: Synthetic BLE/MQTT over an actual authenticated TLS broker
+        run: bash tests/run_mqtt_smoke.sh
+  clean-install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Follow documented Quick Start from clean tracked files
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$work"
+          cd "$work"
+          name="airquality-clean-$GITHUB_RUN_ID"
+          trap 'docker compose -p "$name" down >/dev/null 2>&1 || true; cd /; sudo rm -rf -- "$work"' EXIT
+          python3 scripts/demo.py --output runtime
+          docker compose -p "$name" up -d
+          for i in $(seq 1 120); do
+            if curl -fsS --max-time 2 http://127.0.0.1:18123/api/onboarding >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS --max-time 5 http://127.0.0.1:18123/api/onboarding >/dev/null
+          docker compose -p "$name" exec -T homeassistant python3 - < tests/ha_demo_smoke.py
+
+  extended-ha-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Actual timed controller, local advisories, async feedback and telemetry
+        run: |
+          set -euo pipefail
+          python3 tests/ha_extended_smoke.py prepare runtime-acceptance
+          image="$(docker compose config --images)"
+          docker pull "$image"
+          name="airquality-extended-$GITHUB_RUN_ID"
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$name" --network none \
+            -v "$PWD/runtime-acceptance:/config" -v "$PWD/tests:/tests:ro" "$image" >/dev/null
+          docker inspect -f '{{.HostConfig.NetworkMode}}' "$name" | grep -Fx none
+          docker exec "$name" python3 -u /tests/ha_extended_smoke.py run

@@ -1,0 +1,21 @@
+# Isolated example; never targets an existing installation.
+name: airquality-demo
+services:
+  homeassistant:
+    image: ${HA_IMAGE:-ghcr.io/home-assistant/home-assistant:2026.9.4}
+    restart: "no"
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./runtime:/config
+    ports:
+      - "127.0.0.1:18123:8123"
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

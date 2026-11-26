@@ -1,0 +1,429 @@
+# Public configuration template. Copy into a local runtime directory after customization.
+homeassistant:
+  name: Air
+  unit_system: metric
+  time_zone: !secret home_time_zone
+  country: !secret home_country
+  currency: !secret home_currency
+  language: en
+
+frontend:
+
+# Card resources and the example dashboard are loaded from YAML.
+lovelace:
+  resource_mode: yaml
+  resources:
+    # /local is cached by the browser for 31 days: bump ?v= after every change to the card files.
+    - url: /local/air-quality-card.js?v=5
+      type: module
+    - url: /local/room-air-card.js?v=8
+      type: module
+  dashboards:
+    air-quality:
+      mode: yaml
+      filename: dashboard.yaml
+      title: Air Quality
+      icon: mdi:air-purifier
+      show_in_sidebar: true
+
+history:
+
+webhook:
+
+recorder:
+  db_url: sqlite:////config/home-assistant_v2.db
+  purge_keep_days: 5
+  auto_purge: true
+  commit_interval: 30
+  exclude:
+    # TODO after entity discovery: list noisy entities (RSSI, update counters, ...)
+    entities: []
+
+system_log:
+
+logger:
+  default: warning
+  logs:
+    custom_components.xiaomi_home: info
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+
+input_boolean:
+  air_manual_override:
+    name: Air automation manual override (suspends automatic commands)
+  # Per-room enable toggles default to off on first boot and restore state on restart.
+  air_automation_room_b_enabled:
+    name: Room B's room air automation
+  air_automation_room_a_enabled:
+    name: Room A's room air automation
+  # BLE-primary indoor index per room; off = the previous Xiaomi-only index, unchanged.
+  # Restores state on restart; off on first boot.
+  air_ble_first_room_b:
+    name: Room B's room BLE-first indoor index
+  air_ble_first_room_a:
+    name: Room A's room BLE-first indoor index
+
+# Notification-only outdoor air quality state. Restored across Home Assistant restarts.
+# No 'initial': unknown only on first install, then HA restores the last state.
+input_select:
+  airly_outdoor_alert_status:
+    name: Outdoor air quality notification status
+    options:
+      - unknown
+      - good
+      - bad
+
+# Window-risk alert confirmation and notification times, restored on restart.
+input_datetime:
+  air_command_alert_room_b_last:
+    name: Room B's purifier last failed command alert
+    has_date: true
+    has_time: true
+  air_command_alert_room_a_last:
+    name: Room A's purifier last failed command alert
+    has_date: true
+    has_time: true
+  air_window_risk_room_b_since:
+    name: Room B's room window-risk start
+    has_date: true
+    has_time: true
+  air_window_alert_room_b_last:
+    name: Room B's room last window alert
+    has_date: true
+    has_time: true
+  air_window_risk_room_a_since:
+    name: Room A's room window-risk start
+    has_date: true
+    has_time: true
+  air_window_alert_room_a_last:
+    name: Room A's room last window alert
+    has_date: true
+    has_time: true
+
+# Outdoor PM from Airly, WHO percent (value / WHO limit). API key lives in secrets.yaml.
+# Attributes current/forecast feed the air-quality card (config/www/air-quality-card.js).
+rest:
+  - resource: !secret airly_resource_url
+    headers:
+      apikey: !secret airly_api_key
+    # Free query-only API: 100 calls/day. 20m poll = 72/day with headroom.
+    # 5m (288/day) exhausted the quota, returning HTTP 429 and erasing card data.
+    scan_interval: 1200
+    sensor:
+      - name: Airly outdoor PM pct
+        unique_id: airly_outdoor_pm_pct
+        unit_of_measurement: "%"
+        value_template: "{{ value_json.current.standards | map(attribute='percent') | max }}"
+        json_attributes:
+          - current
+          - forecast
+  # Wind is not in Airly; Open-Meteo (no key) at the Airly station coordinates.
+  - resource: !secret weather_resource_url
+    scan_interval: 900
+    sensor:
+      - name: Open-Meteo wind
+        unique_id: open_meteo_wind
+        unit_of_measurement: m/s
+        value_template: "{{ value_json.current.wind_speed_10m }}"
+        json_attributes:
+          - current
+          - hourly
+
+# Five-minute indoor PM change, in percentage points; only used when sufficient history exists.
+sensor:
+  - platform: statistics
+    name: Air PM trend Room A 5m
+    unique_id: air_pm_trend_room_a_5m
+    entity_id: sensor.air_indoor_pct_room_a
+    state_characteristic: change
+    max_age:
+      minutes: 5
+    sampling_size: 60
+    precision: 1
+  - platform: statistics
+    name: Air PM trend Room B 5m
+    unique_id: air_pm_trend_room_b_5m
+    entity_id: sensor.air_indoor_pct_room_b
+    state_characteristic: change
+    max_age:
+      minutes: 5
+    sampling_size: 60
+    precision: 1
+
+  # Time-weighted five-minute PM signals for 35% STOP / 50% START hysteresis.
+  # Coverage below 50% falls back to the current raw reading, while raw >=100%
+  # always bypasses smoothing and the 15-minute off cooldown.
+  - platform: statistics
+    name: Air PM smoothed Room A 5m
+    unique_id: air_pm_smoothed_room_a_5m
+    entity_id: sensor.air_indoor_pct_room_a
+    state_characteristic: average_step
+    max_age:
+      minutes: 5
+    sampling_size: 600
+    precision: 1
+  - platform: statistics
+    name: Air PM smoothed Room B 5m
+    unique_id: air_pm_smoothed_room_b_5m
+    entity_id: sensor.air_indoor_pct_room_b
+    state_characteristic: average_step
+    max_age:
+      minutes: 5
+    sampling_size: 600
+    precision: 1
+
+  # PM2.5-only delta: mixing PM10 into this signal would distort the alert.
+  - platform: statistics
+    name: Air PM25 trend Room B 10m
+    unique_id: air_pm25_trend_room_b_10m
+    entity_id: sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4
+    state_characteristic: change
+    max_age:
+      minutes: 10
+    sampling_size: 60
+    precision: 1
+  - platform: statistics
+    name: Air PM25 trend Room A 10m
+    unique_id: air_pm25_trend_room_a_10m
+    entity_id: sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4
+    state_characteristic: change
+    max_age:
+      minutes: 10
+    sampling_size: 60
+    precision: 1
+
+  # CO2/PM25 advisory trends must follow the effective BLE-first source.
+  - platform: statistics
+    name: Air PM25 effective trend Room B 10m
+    unique_id: air_pm25_effective_trend_room_b_10m
+    entity_id: sensor.air_pm25_effective_room_b
+    state_characteristic: change
+    max_age:
+      minutes: 10
+    sampling_size: 60
+    precision: 1
+  - platform: statistics
+    name: Air PM25 effective trend Room A 10m
+    unique_id: air_pm25_effective_trend_room_a_10m
+    entity_id: sensor.air_pm25_effective_room_a
+    state_characteristic: change
+    max_age:
+      minutes: 10
+    sampling_size: 60
+    precision: 1
+
+# Indoor PM as percent of WHO limits (PM2.5 15, PM10 45 ug/m3), per room.
+# Source per room, independently: BLE (MQTT Shadow) primary, Xiaomi Cloud fallback.
+#   valid  = PM2.5 and PM10 numeric, 0..1000 ug/m3, last_reported younger than the limit
+#            (BLE 120 s = 2 x the 60 s heartbeat; Xiaomi 600 s). The Collector only
+#            publishes while every BLE field is <=30 s old, and expire_after is 90 s.
+#   loss of BLE switches to a valid Xiaomi at once; BLE must be valid for 10 min
+#   (delay_on) before it becomes primary again. After an HA restart Xiaomi is used
+#   for the first 10 min. Both invalid: the index is unavailable; outdoor data never starts a purifier.
+#   Emergency: if any valid source is >=100 %, the index is the maximum of the valid sources.
+#   input_boolean.air_ble_first_<room> off (default): the index is exactly the previous Xiaomi-only one.
+#   sensor.air_indoor_source_<room> always shows what the selector would choose.
+template:
+  - binary_sensor:
+      - name: Air BLE valid Room A
+        unique_id: air_ble_valid_room_a
+        state: >-
+          {% set pm25 = 'sensor.qingping_ble_shadow_room_a_pm25' %}
+          {% set pm10 = 'sensor.qingping_ble_shadow_room_a_pm10' %}
+          {{ is_number(states(pm25)) and is_number(states(pm10))
+             and 0 <= states(pm25) | float <= 1000 and 0 <= states(pm10) | float <= 1000
+             and (as_timestamp(now()) - as_timestamp(states[pm25].last_reported, 0)) < 120
+             and (as_timestamp(now()) - as_timestamp(states[pm10].last_reported, 0)) < 120 }}
+      - name: Air BLE stable Room A
+        unique_id: air_ble_stable_room_a
+        delay_on: "00:10:00"
+        state: "{{ is_state('binary_sensor.air_ble_valid_room_a', 'on') }}"
+      - name: Air Xiaomi valid Room A
+        unique_id: air_xiaomi_valid_room_a
+        state: >-
+          {% set pm25 = 'sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4' %}
+          {% set pm10 = 'sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5' %}
+          {{ is_number(states(pm25)) and is_number(states(pm10))
+             and 0 <= states(pm25) | float <= 1000 and 0 <= states(pm10) | float <= 1000
+             and (as_timestamp(now()) - as_timestamp(states[pm25].last_reported, 0)) < 600
+             and (as_timestamp(now()) - as_timestamp(states[pm10].last_reported, 0)) < 600 }}
+      - name: Air BLE valid Room B
+        unique_id: air_ble_valid_room_b
+        state: >-
+          {% set pm25 = 'sensor.qingping_ble_shadow_room_b_pm25' %}
+          {% set pm10 = 'sensor.qingping_ble_shadow_room_b_pm10' %}
+          {{ is_number(states(pm25)) and is_number(states(pm10))
+             and 0 <= states(pm25) | float <= 1000 and 0 <= states(pm10) | float <= 1000
+             and (as_timestamp(now()) - as_timestamp(states[pm25].last_reported, 0)) < 120
+             and (as_timestamp(now()) - as_timestamp(states[pm10].last_reported, 0)) < 120 }}
+      - name: Air BLE stable Room B
+        unique_id: air_ble_stable_room_b
+        delay_on: "00:10:00"
+        state: "{{ is_state('binary_sensor.air_ble_valid_room_b', 'on') }}"
+      - name: Air Xiaomi valid Room B
+        unique_id: air_xiaomi_valid_room_b
+        state: >-
+          {% set pm25 = 'sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4' %}
+          {% set pm10 = 'sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5' %}
+          {{ is_number(states(pm25)) and is_number(states(pm10))
+             and 0 <= states(pm25) | float <= 1000 and 0 <= states(pm10) | float <= 1000
+             and (as_timestamp(now()) - as_timestamp(states[pm25].last_reported, 0)) < 600
+             and (as_timestamp(now()) - as_timestamp(states[pm10].last_reported, 0)) < 600 }}
+  - sensor:
+      - name: Air indoor source Room A
+        unique_id: air_indoor_source_room_a
+        state: >-
+          {{ 'ble' if is_state('binary_sensor.air_ble_stable_room_a', 'on') else
+             'xiaomi' if is_state('binary_sensor.air_xiaomi_valid_room_a', 'on') else
+             'ble' if is_state('binary_sensor.air_ble_valid_room_a', 'on') else 'none' }}
+      - name: Air indoor pct Room A
+        unique_id: air_indoor_pct_room_a
+        unit_of_measurement: "%"
+        availability: >-
+          {% if is_state('input_boolean.air_ble_first_room_a', 'on') %}
+          {{ states('sensor.air_indoor_source_room_a') in ['ble', 'xiaomi'] }}
+          {% else %}
+          {{ states('sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4') not in ['unknown', 'unavailable']
+             and states('sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5') not in ['unknown', 'unavailable'] }}
+          {% endif %}
+        state: >-
+          {% if not is_state('input_boolean.air_ble_first_room_a', 'on') %}
+          {{ ([states('sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4') | float / 15,
+               states('sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5') | float / 45] | max * 100) | round(1) }}
+          {% else %}
+          {% set ble = ([states('sensor.qingping_ble_shadow_room_a_pm25') | float(0) / 15,
+                         states('sensor.qingping_ble_shadow_room_a_pm10') | float(0) / 45] | max * 100) %}
+          {% set xiaomi = ([states('sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4') | float(0) / 15,
+                            states('sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5') | float(0) / 45] | max * 100) %}
+          {% set fresh = ([ble] if is_state('binary_sensor.air_ble_valid_room_a', 'on') else [])
+                         + ([xiaomi] if is_state('binary_sensor.air_xiaomi_valid_room_a', 'on') else []) %}
+          {% set chosen = ble if is_state('sensor.air_indoor_source_room_a', 'ble') else xiaomi %}
+          {{ ((fresh | max if fresh and fresh | max >= 100 else chosen)) | round(1) }}
+          {% endif %}
+      - name: Air indoor source Room B
+        unique_id: air_indoor_source_room_b
+        state: >-
+          {{ 'ble' if is_state('binary_sensor.air_ble_stable_room_b', 'on') else
+             'xiaomi' if is_state('binary_sensor.air_xiaomi_valid_room_b', 'on') else
+             'ble' if is_state('binary_sensor.air_ble_valid_room_b', 'on') else 'none' }}
+      - name: Air indoor pct Room B
+        unique_id: air_indoor_pct_room_b
+        unit_of_measurement: "%"
+        availability: >-
+          {% if is_state('input_boolean.air_ble_first_room_b', 'on') %}
+          {{ states('sensor.air_indoor_source_room_b') in ['ble', 'xiaomi'] }}
+          {% else %}
+          {{ states('sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4') not in ['unknown', 'unavailable']
+             and states('sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5') not in ['unknown', 'unavailable'] }}
+          {% endif %}
+        state: >-
+          {% if not is_state('input_boolean.air_ble_first_room_b', 'on') %}
+          {{ ([states('sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4') | float / 15,
+               states('sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5') | float / 45] | max * 100) | round(1) }}
+          {% else %}
+          {% set ble = ([states('sensor.qingping_ble_shadow_room_b_pm25') | float(0) / 15,
+                         states('sensor.qingping_ble_shadow_room_b_pm10') | float(0) / 45] | max * 100) %}
+          {% set xiaomi = ([states('sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4') | float(0) / 15,
+                            states('sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5') | float(0) / 45] | max * 100) %}
+          {% set fresh = ([ble] if is_state('binary_sensor.air_ble_valid_room_b', 'on') else [])
+                         + ([xiaomi] if is_state('binary_sensor.air_xiaomi_valid_room_b', 'on') else []) %}
+          {% set chosen = ble if is_state('sensor.air_indoor_source_room_b', 'ble') else xiaomi %}
+          {{ ((fresh | max if fresh and fresh | max >= 100 else chosen)) | round(1) }}
+          {% endif %}
+
+  # Effective measurement entities used by advisories only; no new BLE transport.
+  # BLE-first OFF returns to Xiaomi for all three functions, using the same room flag.
+      - name: Air CO2 effective room_b
+        unique_id: air_co2_effective_room_b
+        unit_of_measurement: ppm
+        availability: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_b_co2' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_co2_density_p_3_8' %}
+          {% set ble_ok = is_state('input_boolean.air_ble_first_room_b', 'on')
+                          and is_state('binary_sensor.air_ble_valid_room_b', 'on')
+                          and is_number(states(ble)) %}
+          {% set xiaomi_ok = is_number(states(xiaomi))
+                             and (as_timestamp(now()) - as_timestamp(states[xiaomi].last_reported, 0)) < 600 %}
+          {{ ble_ok or xiaomi_ok }}
+        state: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_b_co2' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_co2_density_p_3_8' %}
+          {% if is_state('input_boolean.air_ble_first_room_b', 'on')
+                and is_state('binary_sensor.air_ble_valid_room_b', 'on')
+                and is_number(states(ble)) %}
+            {{ states(ble) | float }}
+          {% else %}
+            {{ states(xiaomi) | float(0) }}
+          {% endif %}
+      - name: Air PM25 effective room_b
+        unique_id: air_pm25_effective_room_b
+        unit_of_measurement: µg/m³
+        availability: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_b_pm25' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4' %}
+          {% set ble_ok = is_state('input_boolean.air_ble_first_room_b', 'on')
+                          and is_state('binary_sensor.air_ble_valid_room_b', 'on')
+                          and is_number(states(ble)) %}
+          {% set xiaomi_ok = is_number(states(xiaomi))
+                             and (as_timestamp(now()) - as_timestamp(states[xiaomi].last_reported, 0)) < 600 %}
+          {{ ble_ok or xiaomi_ok }}
+        state: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_b_pm25' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4' %}
+          {% if is_state('input_boolean.air_ble_first_room_b', 'on')
+                and is_state('binary_sensor.air_ble_valid_room_b', 'on')
+                and is_number(states(ble)) %}
+            {{ states(ble) | float }}
+          {% else %}
+            {{ states(xiaomi) | float(0) }}
+          {% endif %}
+      - name: Air CO2 effective room_a
+        unique_id: air_co2_effective_room_a
+        unit_of_measurement: ppm
+        availability: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_a_co2' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_co2_density_p_3_8' %}
+          {% set ble_ok = is_state('input_boolean.air_ble_first_room_a', 'on')
+                          and is_state('binary_sensor.air_ble_valid_room_a', 'on')
+                          and is_number(states(ble)) %}
+          {% set xiaomi_ok = is_number(states(xiaomi))
+                             and (as_timestamp(now()) - as_timestamp(states[xiaomi].last_reported, 0)) < 600 %}
+          {{ ble_ok or xiaomi_ok }}
+        state: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_a_co2' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_co2_density_p_3_8' %}
+          {% if is_state('input_boolean.air_ble_first_room_a', 'on')
+                and is_state('binary_sensor.air_ble_valid_room_a', 'on')
+                and is_number(states(ble)) %}
+            {{ states(ble) | float }}
+          {% else %}
+            {{ states(xiaomi) | float(0) }}
+          {% endif %}
+      - name: Air PM25 effective room_a
+        unique_id: air_pm25_effective_room_a
+        unit_of_measurement: µg/m³
+        availability: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_a_pm25' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4' %}
+          {% set ble_ok = is_state('input_boolean.air_ble_first_room_a', 'on')
+                          and is_state('binary_sensor.air_ble_valid_room_a', 'on')
+                          and is_number(states(ble)) %}
+          {% set xiaomi_ok = is_number(states(xiaomi))
+                             and (as_timestamp(now()) - as_timestamp(states[xiaomi].last_reported, 0)) < 600 %}
+          {{ ble_ok or xiaomi_ok }}
+        state: >-
+          {% set ble = 'sensor.qingping_ble_shadow_room_a_pm25' %}
+          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4' %}
+          {% if is_state('input_boolean.air_ble_first_room_a', 'on')
+                and is_state('binary_sensor.air_ble_valid_room_a', 'on')
+                and is_number(states(ble)) %}
+            {{ states(ble) | float }}
+          {% else %}
+            {{ states(xiaomi) | float(0) }}
+          {% endif %}
+
+# Research-only sampling of allowlisted Recorder sensor values; no extra cloud polls.
+# Data lives at /config/telemetry/air-history.sqlite (10 days, hard 20 MiB cap).
+shell_command:
+  air_telemetry_sample: "python3 /config/telemetry/air-telemetry.py sample"

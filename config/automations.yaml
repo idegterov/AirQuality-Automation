@@ -1,0 +1,781 @@
+# Room-scoped indoor-first PM controller. Percentages use max(PM2.5/15, PM10/45) * 100.
+# Indoor PM2.5-equivalent START=12 ug/m3 (80% index) and STOP=7 (46.667%).
+# PM10 remains part of the index: corresponding thresholds 36/21 ug/m3.
+# 5-min smoothing, 10-min OFF/ON minimum; emergency ON is 133.3% for Room A and 100% for Room B.
+# Airly is for context/alerts, never a prerequisite for purifier commands.
+# Night 22:00-07:00: Manual level <=5; preserve Sleep unless valid 5-min PM average and raw index both >=100%.
+- id: air_outdoor_ventilation
+  alias: Air purifiers — indoor-first PM control
+  description: Indoor-only START 12/STOP 7 ug/m3 equivalents; room-specific emergency ON (Room A 133.3%, Room B 100%).
+  mode: single
+  triggers:
+    - trigger: time_pattern
+      minutes: "/2"
+    - trigger: numeric_state
+      entity_id: sensor.air_indoor_pct_room_a
+      # Room A: immediate ON at rounded index >=133.3%.
+      above: 133.2
+    - trigger: numeric_state
+      entity_id: sensor.air_indoor_pct_room_b
+      # Preserve original Room B behavior: immediate ON at >=100%.
+      above: 99.9
+    - trigger: state
+      entity_id:
+        - input_boolean.air_automation_room_a_enabled
+        - input_boolean.air_automation_room_b_enabled
+      to: "on"
+  conditions:
+    - condition: state
+      entity_id: input_boolean.air_manual_override
+      state: "off"
+  actions:
+    - variables:
+        outdoor_ok: >-
+          {{ is_number(states('sensor.airly_outdoor_pm_pct'))
+             and (as_timestamp(now()) -
+                  as_timestamp(states.sensor.airly_outdoor_pm_pct.last_reported, 0)) < 5400 }}
+        outdoor: "{{ states('sensor.airly_outdoor_pm_pct') | float(0) }}"
+        night: "{{ now().hour >= 22 or now().hour < 7 }}"
+        start_pm_pct: 80
+        stop_pm_pct: 46.7
+        fast_pm_pct: 133.3
+        comfort_pm_pct: 70
+        rooms:
+          - purifier: switch.xiaomi_sg_example_a_cpa4_on_p_2_1
+            mode: select.xiaomi_sg_example_a_cpa4_mode_p_2_4
+            level: number.xiaomi_sg_example_a_cpa4_favorite_level_p_9_11
+            indoor: sensor.air_indoor_pct_room_a
+            smooth: sensor.air_pm_smoothed_room_a_5m
+            trend: sensor.air_pm_trend_room_a_5m
+            enabled: input_boolean.air_automation_room_a_enabled
+            emergency_on_pm_pct: 133.3
+            alert_last: input_datetime.air_command_alert_room_a_last
+          - purifier: switch.xiaomi_sg_example_b_cpa4_on_p_2_1
+            mode: select.xiaomi_sg_example_b_cpa4_mode_p_2_4
+            level: number.xiaomi_sg_example_b_cpa4_favorite_level_p_9_11
+            indoor: sensor.air_indoor_pct_room_b
+            smooth: sensor.air_pm_smoothed_room_b_5m
+            trend: sensor.air_pm_trend_room_b_5m
+            enabled: input_boolean.air_automation_room_b_enabled
+            emergency_on_pm_pct: 100
+            alert_last: input_datetime.air_command_alert_room_b_last
+    - repeat:
+        for_each: "{{ rooms }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ is_state(repeat.item.enabled, 'on')
+                     and states(repeat.item.purifier) in ['on', 'off']
+                     and is_number(states(repeat.item.level))
+                     and states(repeat.item.mode) not in ['unknown', 'unavailable'] }}
+            then:
+              - variables:
+                  indoor_ok: >-
+                    {{ is_number(states(repeat.item.indoor))
+                       and (as_timestamp(now()) -
+                            as_timestamp(states[repeat.item.indoor].last_reported, 0)) < 5400 }}
+                  indoor: "{{ states(repeat.item.indoor) | float(0) }}"
+                  running: "{{ is_state(repeat.item.purifier, 'on') }}"
+                  current: "{{ states(repeat.item.level) | int(1) }}"
+                  on_for: >-
+                    {{ as_timestamp(now()) -
+                       as_timestamp(states[repeat.item.purifier].last_changed, as_timestamp(now())) }}
+                  level_age: >-
+                    {{ as_timestamp(now()) -
+                       as_timestamp(states[repeat.item.level].last_changed, as_timestamp(now())) }}
+                  trend_ok: >-
+                    {{ is_number(states(repeat.item.trend))
+                       and (state_attr(repeat.item.trend, 'age_coverage_ratio') | float(0)) >= 0.5 }}
+                  trend: "{{ states(repeat.item.trend) | float(0) }}"
+                  smooth_ok: >-
+                    {{ is_number(states(repeat.item.smooth))
+                       and (state_attr(repeat.item.smooth, 'age_coverage_ratio') | float(0)) >= 0.5
+                       and (as_timestamp(now()) -
+                            as_timestamp(states[repeat.item.smooth].last_reported, 0)) < 5400 }}
+                  smoothed: "{{ states(repeat.item.smooth) | float(0) }}"
+              - variables:
+                  control_pm: "{{ smoothed if indoor_ok and smooth_ok else indoor }}"
+                  # Emergency fan speed must use the real spike, not a lagging average.
+                  speed_pm: "{{ [control_pm, indoor] | max if indoor_ok and indoor >= 100 else control_pm }}"
+              - variables:
+                  want_on: >-
+                    {{ (running and not
+                         (indoor_ok and indoor < 100 and indoor <= stop_pm_pct
+                          and control_pm <= stop_pm_pct and on_for >= 600))
+                       or (not running and indoor_ok
+                           and (indoor >= repeat.item.emergency_on_pm_pct or
+                                (on_for >= 600 and indoor >= start_pm_pct
+                                 and control_pm >= start_pm_pct))) }}
+                  base: >-
+                    {{ 3 if not indoor_ok else
+                       10 if speed_pm >= fast_pm_pct else
+                       1 if speed_pm < 50 else
+                       3 if speed_pm < comfort_pm_pct else
+                       4 if speed_pm < 100 else 6 }}
+              - variables:
+                  correction: >-
+                    {{ 2 if trend_ok and indoor_ok and trend >= 20
+                       else 1 if trend_ok and indoor_ok and trend >= 10
+                       else -1 if trend_ok and indoor_ok and trend <= -15 else 0 }}
+                  target: >-
+                    {{ [[(base | int) + (correction | int), 1] | max, 5 if night else 10] | min }}
+              - variables:
+                  # Speed drops faster only after consistently low indoor PM.
+                  fast_decrease: >-
+                    {{ indoor_ok and smooth_ok
+                       and indoor < comfort_pm_pct and smoothed < comfort_pm_pct
+                       and (not trend_ok or trend < 10) }}
+                  decrease_step: "{{ 2 if fast_decrease else 1 }}"
+                  # Night cap stays absolute; raw >=100 allows urgent ramp-up.
+                  increase_step: >-
+                    {{ 3 if indoor_ok and indoor >= 100 else
+                       2 if indoor_ok and (speed_pm >= comfort_pm_pct or (trend_ok and trend >= 20)) else 1 }}
+                  next_level: >-
+                    {{ (target | int) if not running or (night and current > 5) else
+                       ([current + (increase_step | int), target | int] | min)
+                         if (target | int) > current else
+                       ([current - (decrease_step | int), target | int] | max)
+                         if (target | int) < current else current }}
+              - variables:
+                  # Respect quiet manual Sleep except for sustained high indoor PM.
+                  # A valid five-minute average avoids switching modes on a raw spike.
+                  wake_sleep_due_to_pm: >-
+                    {{ night and states(repeat.item.mode) == 'Sleep'
+                       and indoor_ok and smooth_ok
+                       and indoor >= 100 and smoothed >= 100 }}
+              - variables:
+                  command_power_on: "{{ want_on and not running }}"
+                  command_power_off: "{{ not want_on and running }}"
+                  command_mode: >-
+                    {{ want_on and states(repeat.item.mode) != 'Manual'
+                       and (not (night and states(repeat.item.mode) == 'Sleep')
+                            or wake_sleep_due_to_pm) }}
+                  command_level: >-
+                    {{ want_on
+                       and (not (night and states(repeat.item.mode) == 'Sleep')
+                            or wake_sleep_due_to_pm)
+                       and current != (next_level | int)
+                       and (not running or (night and current > 5)
+                            or ((target | int) > current and indoor_ok and indoor >= 100)
+                            or ((target | int) > current and level_age >= 300)
+                            or ((target | int) < current and level_age >= (300 if fast_decrease else 600))) }}
+              - if:
+                  - condition: template
+                    value_template: "{{ command_power_on }}"
+                then:
+                  - action: switch.turn_on
+                    target:
+                      entity_id: "{{ repeat.item.purifier }}"
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: "{{ command_mode }}"
+                then:
+                  - action: select.select_option
+                    target:
+                      entity_id: "{{ repeat.item.mode }}"
+                    data:
+                      option: Manual
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: "{{ command_level }}"
+                then:
+                  - action: number.set_value
+                    target:
+                      entity_id: "{{ repeat.item.level }}"
+                    data:
+                      value: "{{ next_level | int }}"
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: "{{ command_power_off }}"
+                then:
+                  - action: switch.turn_off
+                    target:
+                      entity_id: "{{ repeat.item.purifier }}"
+                    continue_on_error: true
+              - if:
+                  - condition: template
+                    value_template: "{{ command_power_on or command_power_off or command_mode or command_level }}"
+                then:
+                  - event: air_purifier_command_sent
+                    event_data:
+                      room: "{{ repeat.item.enabled }}"
+                      purifier: "{{ repeat.item.purifier }}"
+                      mode_entity: "{{ repeat.item.mode }}"
+                      level_entity: "{{ repeat.item.level }}"
+                      alert_last: "{{ repeat.item.alert_last }}"
+                      verify_power: "{{ command_power_on or command_power_off }}"
+                      power_expected: "{{ 'on' if want_on else 'off' }}"
+                      verify_mode: "{{ command_mode }}"
+                      verify_level: "{{ command_level }}"
+                      level_expected: "{{ next_level | int }}"
+
+# Each command is verified asynchronously; errors in Room A cannot block Room B.
+- id: air_purifier_command_verify
+  alias: Air purifiers — async command state check
+  mode: parallel
+  max: 12
+  triggers:
+    - trigger: event
+      event_type: air_purifier_command_sent
+  actions:
+    - variables:
+        room: "{{ trigger.event.data.room }}"
+        purifier: "{{ trigger.event.data.purifier }}"
+        mode_entity: "{{ trigger.event.data.mode_entity }}"
+        level_entity: "{{ trigger.event.data.level_entity }}"
+        alert_last: "{{ trigger.event.data.alert_last }}"
+        verify_power: "{{ trigger.event.data.verify_power | bool(false) }}"
+        verify_mode: "{{ trigger.event.data.verify_mode | bool(false) }}"
+        verify_level: "{{ trigger.event.data.verify_level | bool(false) }}"
+        power_expected: "{{ trigger.event.data.power_expected }}"
+        level_expected: "{{ trigger.event.data.level_expected | int }}"
+    - wait_template: >-
+        {{ (not verify_power or is_state(purifier, power_expected))
+           and (not verify_mode or is_state(mode_entity, 'Manual'))
+           and (not verify_level or (states(level_entity) | float(-1) == level_expected | float(-2))) }}
+      timeout: "00:01:00"
+      continue_on_timeout: true
+    - if:
+        - condition: template
+          value_template: "{{ not wait.completed }}"
+      then:
+        - action: system_log.write
+          data:
+            level: warning
+            message: "Air command unconfirmed after 60 s: {{ room }}; HA state feedback only"
+        - if:
+            - condition: template
+              value_template: "{{ as_timestamp(now()) - as_timestamp(states(alert_last), 0) >= 3600 }}"
+          then:
+            - action: telegram_bot.send_message
+              continue_on_error: true
+              data:
+                parse_mode: plain_text
+                message: "Purifier command not confirmed in Home Assistant within 60 seconds: {{ room }}. Check the device or integration."
+            - action: input_datetime.set_datetime
+              continue_on_error: true
+              target:
+                entity_id: "{{ alert_last }}"
+              data:
+                timestamp: "{{ as_timestamp(now()) }}"
+
+# Advisory CO2 ventilation alerts. These automations never control purifiers.
+# Activate only after setting up a Telegram bot and its allowed recipient in HA.
+- id: air_co2_ventilation_room_b
+  alias: CO2 ventilation reminder — Room B's room
+  description: Notify Telegram after 5 minutes >1000 ppm, then hourly while elevated.
+  mode: restart
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.air_co2_effective_room_b
+      above: 1000
+      for: "00:05:00"
+      id: high
+    - trigger: homeassistant
+      event: start
+      id: startup
+  actions:
+    # On restart, verify that the reading stays high for five minutes.
+    - if:
+        - condition: template
+          value_template: "{{ trigger.id == 'startup' }}"
+      then:
+        - delay: "00:05:00"
+    - condition: numeric_state
+      entity_id: sensor.air_co2_effective_room_b
+      above: 1000
+    # A startup recheck must not fire on an elevation younger than five minutes.
+    - condition: template
+      value_template: >-
+        {{ trigger.id != 'startup' or
+           (as_timestamp(now()) -
+            as_timestamp(states['sensor.air_co2_effective_room_b'].last_changed, as_timestamp(now()))) >= 300 }}
+    - repeat:
+        while:
+          - condition: numeric_state
+            entity_id: sensor.air_co2_effective_room_b
+            above: 1000
+          # Do not send reminders from stale Xiaomi Cloud readings.
+          - condition: template
+            value_template: >-
+              {{ (as_timestamp(now()) -
+                  as_timestamp(states['sensor.air_co2_effective_room_b'].last_reported, 0)) < 5400 }}
+        sequence:
+          - action: telegram_bot.send_message
+            continue_on_error: true
+            data:
+              parse_mode: plain_text
+              message: >-
+                Ventilation reminder — Room B.
+                CO₂: {{ states('sensor.air_co2_effective_room_b') | int }} ppm (threshold 1000 ppm).
+                Consider ventilation when outdoor conditions allow.
+          - delay: "01:00:00"
+
+- id: air_co2_ventilation_room_a
+  alias: CO2 ventilation reminder — Room A's room
+  description: Notify Telegram after 5 minutes >1000 ppm, then hourly while elevated.
+  mode: restart
+  triggers:
+    - trigger: numeric_state
+      entity_id: sensor.air_co2_effective_room_a
+      above: 1000
+      for: "00:05:00"
+      id: high
+    - trigger: homeassistant
+      event: start
+      id: startup
+  actions:
+    # On restart, verify that the reading stays high for five minutes.
+    - if:
+        - condition: template
+          value_template: "{{ trigger.id == 'startup' }}"
+      then:
+        - delay: "00:05:00"
+    - condition: numeric_state
+      entity_id: sensor.air_co2_effective_room_a
+      above: 1000
+    # A startup recheck must not fire on an elevation younger than five minutes.
+    - condition: template
+      value_template: >-
+        {{ trigger.id != 'startup' or
+           (as_timestamp(now()) -
+            as_timestamp(states['sensor.air_co2_effective_room_a'].last_changed, as_timestamp(now()))) >= 300 }}
+    - repeat:
+        while:
+          - condition: numeric_state
+            entity_id: sensor.air_co2_effective_room_a
+            above: 1000
+          # Do not send reminders from stale Xiaomi Cloud readings.
+          - condition: template
+            value_template: >-
+              {{ (as_timestamp(now()) -
+                  as_timestamp(states['sensor.air_co2_effective_room_a'].last_reported, 0)) < 5400 }}
+        sequence:
+          - action: telegram_bot.send_message
+            continue_on_error: true
+            data:
+              parse_mode: plain_text
+              message: >-
+                Ventilation reminder — Room A.
+                CO₂: {{ states('sensor.air_co2_effective_room_a') | int }} ppm (threshold 1000 ppm).
+                Consider ventilation when outdoor conditions allow.
+          - delay: "01:00:00"
+
+# Dedicated read-only research sampler. Never controls the purifiers.
+- id: air_telemetry_sampler_v1
+  alias: Air telemetry — 5-minute research snapshot
+  description: Capture indoor/outdoor sensors and purifier states every five minutes.
+  mode: single
+  triggers:
+    - trigger: time_pattern
+      minutes: "/5"
+      seconds: "0"
+    - trigger: homeassistant
+      event: start
+  actions:
+    - action: shell_command.air_telemetry_sample
+
+# Outdoor Airly transition alerts. Only reads the existing 20-minute REST sample.
+# PM2.5 >20 plus >=2/3 polluted forecast hours is bad;
+# PM2.5 <20 plus >=2/3 forecast hours <=20 is recovered.
+# Alert status is a restored helper; first-ever observation initializes silently.
+- id: air_outdoor_quality_telegram
+  alias: Outdoor air — Airly transition alerts
+  description: Notify existing Telegram recipient when outdoor PM2.5 and 3h forecast agree on worsening or recovery.
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.airly_outdoor_pm_pct
+    - trigger: homeassistant
+      event: start
+    - trigger: time_pattern
+      minutes: "/20"
+  actions:
+    - variables:
+        current: "{{ state_attr('sensor.airly_outdoor_pm_pct', 'current') or {} }}"
+        pm25: >-
+          {{ (current.get('values', []) | selectattr('name', 'eq', 'PM25')
+              | map(attribute='value') | list | first) | default(none) }}
+        caqi: >-
+          {{ (current.get('indexes', []) | selectattr('name', 'eq', 'AIRLY_CAQI')
+              | map(attribute='value') | list | first) | default(none) }}
+        forecast_hours: >-
+          {% set ns = namespace(points=[]) %}
+          {% set time = as_timestamp(now()) %}
+          {% for slot in state_attr('sensor.airly_outdoor_pm_pct', 'forecast') or [] %}
+            {% set start = as_timestamp(slot.get('fromDateTime'), 0) %}
+            {% set end = as_timestamp(slot.get('tillDateTime'), 0) %}
+            {% set matches = slot.get('values', []) | selectattr('name', 'eq', 'PM25') | map(attribute='value') | list %}
+            {% if start > 0 and end > time and start < time + 10800
+                  and matches and is_number(matches[0]) %}
+              {% set ns.points = ns.points + [matches[0] | float] %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.points[:3] }}
+    - condition: template
+      value_template: >-
+        {% set age = as_timestamp(now()) - as_timestamp(current.get('tillDateTime'), 0) %}
+        {{ is_number(pm25) and 0 <= age < 5400 and forecast_hours | count >= 2 }}
+    - variables:
+        bad_confirmed: >-
+          {{ pm25 | float > 20
+             and (forecast_hours | select('gt', 20) | list | count) >= 2 }}
+        good_confirmed: >-
+          {{ pm25 | float < 20
+             and (forecast_hours | select('le', 20) | list | count) >= 2 }}
+        forecast_label: "{{ forecast_hours | map('round', 0) | map('int') | join(' · ') }}"
+        caqi_label: "{{ caqi | float | round(0) | int if is_number(caqi) else '—' }}"
+    - choose:
+        - conditions:
+            - condition: state
+              entity_id: input_select.airly_outdoor_alert_status
+              state: unknown
+          sequence:
+            # Do not manufacture a 'change' on first install or after reset.
+            - action: input_select.select_option
+              target:
+                entity_id: input_select.airly_outdoor_alert_status
+              data:
+                option: "{{ 'bad' if pm25 | float > 20 else 'good' }}"
+        - conditions:
+            - condition: state
+              entity_id: input_select.airly_outdoor_alert_status
+              state: good
+            - condition: template
+              value_template: "{{ bad_confirmed }}"
+          sequence:
+            - action: telegram_bot.send_message
+              data:
+                parse_mode: html
+                disable_web_page_preview: true
+                message: |
+                  🔴 <b>Outdoor air quality has worsened</b>
+
+                  Outdoor monitoring station · Airly
+                  🌫 <b>PM2.5:</b> {{ pm25 | float | round(1) }} µg/m³
+                  📊 <b>Airly CAQI:</b> {{ caqi_label }}
+                  <b>Next three hours:</b> {{ forecast_label }} µg/m³
+
+                  Pollution may persist. Consider outdoor conditions and indoor CO₂ before ventilating.
+            - action: input_select.select_option
+              target:
+                entity_id: input_select.airly_outdoor_alert_status
+              data:
+                option: bad
+        - conditions:
+            - condition: state
+              entity_id: input_select.airly_outdoor_alert_status
+              state: bad
+            - condition: template
+              value_template: "{{ good_confirmed }}"
+          sequence:
+            - action: telegram_bot.send_message
+              data:
+                parse_mode: html
+                disable_web_page_preview: true
+                message: |
+                  🟢 <b>Outdoor air quality has improved</b>
+
+                  Outdoor monitoring station · Airly
+                  🌿 <b>PM2.5:</b> {{ pm25 | float | round(1) }} µg/m³
+                  📊 <b>Airly CAQI:</b> {{ caqi_label }}
+                  <b>Next three hours:</b> {{ forecast_label }} µg/m³
+
+                  Consider ventilation while also accounting for indoor CO₂.
+            - action: input_select.select_option
+              target:
+                entity_id: input_select.airly_outdoor_alert_status
+              data:
+                option: good
+
+# Advisory-only window risk: isolated per room; no additional Airly requests.
+- id: air_window_risk_room_b_telegram
+  alias: Window Check Alert — Room B's room
+  description: Warn of likely outdoor PM ingress after ten-minute confirmation.
+  mode: single
+  triggers:
+    - trigger: time_pattern
+      minutes: "/5"
+  actions:
+    - variables:
+        current: "{{ state_attr('sensor.airly_outdoor_pm_pct', 'current') or {} }}"
+        indoor: "{{ states('sensor.air_pm25_effective_room_b') }}"
+        co2: "{{ states('sensor.air_co2_effective_room_b') }}"
+        speed: "{{ states('number.xiaomi_sg_example_b_cpa4_favorite_level_p_9_11') }}"
+        trend: "{{ states('sensor.air_pm25_effective_trend_room_b_10m') }}"
+        night: "{{ now().hour >= 22 or now().hour < 7 }}"
+    - variables:
+        outside: >-
+          {{ (current.get('values', []) | selectattr('name', 'eq', 'PM25')
+              | map(attribute='value') | list | first) | default(none) }}
+    - variables:
+        risk: >-
+          {{ is_number(outside)
+             and 0 <= as_timestamp(now()) - as_timestamp(current.get('tillDateTime'), 0) < 5400
+             and is_number(indoor)
+             and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_pm25_effective_room_b'].last_reported, 0) < 1200
+             and is_number(co2)
+             and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_co2_effective_room_b'].last_reported, 0) < 1200
+             and is_number(speed)
+             and is_number(trend)
+             and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_pm25_effective_trend_room_b_10m'].last_reported, 0) < 1200
+             and (state_attr('sensor.air_pm25_effective_trend_room_b_10m', 'age_coverage_ratio') | float(0)) >= 0.5
+             and is_state('switch.xiaomi_sg_example_b_cpa4_on_p_2_1', 'on')
+             and is_state('select.xiaomi_sg_example_b_cpa4_mode_p_2_4', 'Manual')
+             and outside | float > 20
+             and indoor | float >= 10
+             and outside | float - indoor | float >= 8
+             and co2 | float < 800
+             and speed | float >= (5 if night else 8)
+             and trend | float >= -1 }}
+    - choose:
+        # First hit starts a persisted confirmation interval without a message.
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ risk | bool(false) and as_timestamp(states('input_datetime.air_window_risk_room_b_since'), 0) <= 0 }}
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.air_window_risk_room_b_since
+              data:
+                timestamp: "{{ as_timestamp(now()) }}"
+        # On an extended episode, remind at most once per two hours.
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ risk | bool(false)
+                   and as_timestamp(states('input_datetime.air_window_risk_room_b_since'), 0) > 0
+                   and as_timestamp(now()) - as_timestamp(states('input_datetime.air_window_risk_room_b_since'), 0) >= 600
+                   and as_timestamp(now()) - as_timestamp(states('input_datetime.air_window_alert_room_b_last'), 0) >= 7200 }}
+          sequence:
+            - action: telegram_bot.send_message
+              data:
+                parse_mode: html
+                disable_web_page_preview: true
+                message: |
+                  <b>Check the window — Room B</b>
+
+                  <b>Outdoor PM2.5:</b> {{ outside | float | round(1) }} µg/m³
+                  <b>Indoor PM2.5:</b> {{ indoor | float | round(1) }} µg/m³
+                  🌬 <b>CO₂:</b> {{ co2 | float | round(0) | int }} ppm
+                  <b>Purifier:</b> {{ speed | float | int }}/14 ({{ 'night cap 5' if night else 'day cap 10' }})
+                  <b>PM2.5 change over 10 min:</b> {{ '%+.1f' | format(trend | float) }} µg/m³
+
+                  <b>Suggested action:</b> Check whether a window is open. If outdoor air is more polluted, consider closing it when appropriate.
+
+                  <i>This advisory is based on indirect signals; it does not detect window position.</i>
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.air_window_alert_room_b_last
+              data:
+                timestamp: "{{ as_timestamp(now()) }}"
+        # No longer risky: reset interval; next episode starts from zero.
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ not (risk | bool(false))
+                   and as_timestamp(states('input_datetime.air_window_risk_room_b_since'), 0) > 0 }}
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.air_window_risk_room_b_since
+              data:
+                datetime: "1970-01-01 00:00:00"
+
+# Advisory-only window risk: isolated per room; no additional Airly requests.
+- id: air_window_risk_room_a_telegram
+  alias: Window Check Alert — Room A's room
+  description: Warn of likely outdoor PM ingress after ten-minute confirmation.
+  mode: single
+  triggers:
+    - trigger: time_pattern
+      minutes: "/5"
+  actions:
+    - variables:
+        current: "{{ state_attr('sensor.airly_outdoor_pm_pct', 'current') or {} }}"
+        indoor: "{{ states('sensor.air_pm25_effective_room_a') }}"
+        co2: "{{ states('sensor.air_co2_effective_room_a') }}"
+        speed: "{{ states('number.xiaomi_sg_example_a_cpa4_favorite_level_p_9_11') }}"
+        trend: "{{ states('sensor.air_pm25_effective_trend_room_a_10m') }}"
+        night: "{{ now().hour >= 22 or now().hour < 7 }}"
+    - variables:
+        outside: >-
+          {{ (current.get('values', []) | selectattr('name', 'eq', 'PM25')
+              | map(attribute='value') | list | first) | default(none) }}
+    - variables:
+        risk: >-
+          {{ is_number(outside)
+             and 0 <= as_timestamp(now()) - as_timestamp(current.get('tillDateTime'), 0) < 5400
+             and is_number(indoor)
+             and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_pm25_effective_room_a'].last_reported, 0) < 1200
+             and is_number(co2)
+             and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_co2_effective_room_a'].last_reported, 0) < 1200
+             and is_number(speed)
+             and is_number(trend)
+             and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_pm25_effective_trend_room_a_10m'].last_reported, 0) < 1200
+             and (state_attr('sensor.air_pm25_effective_trend_room_a_10m', 'age_coverage_ratio') | float(0)) >= 0.5
+             and is_state('switch.xiaomi_sg_example_a_cpa4_on_p_2_1', 'on')
+             and is_state('select.xiaomi_sg_example_a_cpa4_mode_p_2_4', 'Manual')
+             and outside | float > 20
+             and indoor | float >= 10
+             and outside | float - indoor | float >= 8
+             and co2 | float < 800
+             and speed | float >= (5 if night else 8)
+             and trend | float >= -1 }}
+    - choose:
+        # First hit starts a persisted confirmation interval without a message.
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ risk | bool(false) and as_timestamp(states('input_datetime.air_window_risk_room_a_since'), 0) <= 0 }}
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.air_window_risk_room_a_since
+              data:
+                timestamp: "{{ as_timestamp(now()) }}"
+        # On an extended episode, remind at most once per two hours.
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ risk | bool(false)
+                   and as_timestamp(states('input_datetime.air_window_risk_room_a_since'), 0) > 0
+                   and as_timestamp(now()) - as_timestamp(states('input_datetime.air_window_risk_room_a_since'), 0) >= 600
+                   and as_timestamp(now()) - as_timestamp(states('input_datetime.air_window_alert_room_a_last'), 0) >= 7200 }}
+          sequence:
+            - action: telegram_bot.send_message
+              data:
+                parse_mode: html
+                disable_web_page_preview: true
+                message: |
+                  <b>Check the window — Room A</b>
+
+                  <b>Outdoor PM2.5:</b> {{ outside | float | round(1) }} µg/m³
+                  <b>Indoor PM2.5:</b> {{ indoor | float | round(1) }} µg/m³
+                  🌬 <b>CO₂:</b> {{ co2 | float | round(0) | int }} ppm
+                  <b>Purifier:</b> {{ speed | float | int }}/14 ({{ 'night cap 5' if night else 'day cap 10' }})
+                  <b>PM2.5 change over 10 min:</b> {{ '%+.1f' | format(trend | float) }} µg/m³
+
+                  <b>Suggested action:</b> Check whether a window is open. If outdoor air is more polluted, consider closing it when appropriate.
+
+                  <i>This advisory is based on indirect signals; it does not detect window position.</i>
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.air_window_alert_room_a_last
+              data:
+                timestamp: "{{ as_timestamp(now()) }}"
+        # No longer risky: reset interval; next episode starts from zero.
+        - conditions:
+            - condition: template
+              value_template: >-
+                {{ not (risk | bool(false))
+                   and as_timestamp(states('input_datetime.air_window_risk_room_a_since'), 0) > 0 }}
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.air_window_risk_room_a_since
+              data:
+                datetime: "1970-01-01 00:00:00"
+
+# Observational health warning: independent of fan controller and outdoor data.
+- id: air_ble_health_room_b
+  alias: BLE air monitor health — Room B
+  mode: parallel
+  max: 2
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.air_ble_valid_room_b
+      to: "off"
+      for: "00:10:00"
+      id: ble_degraded
+    - trigger: state
+      entity_id: sensor.air_indoor_source_room_b
+      to: "none"
+      for: "00:03:00"
+      id: both_sources_lost
+  conditions:
+    - condition: state
+      entity_id: input_boolean.air_ble_first_room_b
+      state: "on"
+  actions:
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ trigger.id == 'both_sources_lost' and is_state('sensor.air_indoor_source_room_b', 'none') }}"
+          sequence:
+            - action: system_log.write
+              data:
+                level: warning
+                message: "Air sensor health: room_b: BLE and Xiaomi PM inputs unavailable for 3 min"
+            - action: telegram_bot.send_message
+              continue_on_error: true
+              data:
+                parse_mode: plain_text
+                message: "Room B: PM2.5/PM10 unavailable from BLE and Xiaomi Cloud for over three minutes. Check the sensors and connectivity."
+        - conditions:
+            - condition: template
+              value_template: "{{ trigger.id == 'ble_degraded' and is_state('binary_sensor.air_ble_valid_room_b', 'off') and is_state('binary_sensor.air_xiaomi_valid_room_b', 'on') and is_state('sensor.air_indoor_source_room_b', 'xiaomi') }}"
+          sequence:
+            - action: system_log.write
+              data:
+                level: warning
+                message: "Air sensor health: room_b: BLE unavailable for 10 min; Xiaomi fallback active"
+            - action: telegram_bot.send_message
+              continue_on_error: true
+              data:
+                parse_mode: plain_text
+                message: "Room B: Qingping BLE unavailable for over ten minutes. Xiaomi Cloud fallback is active. Check BLE collector and MQTT."
+
+# Observational health warning: independent of fan controller and outdoor data.
+- id: air_ble_health_room_a
+  alias: BLE air monitor health — Room A
+  mode: parallel
+  max: 2
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.air_ble_valid_room_a
+      to: "off"
+      for: "00:10:00"
+      id: ble_degraded
+    - trigger: state
+      entity_id: sensor.air_indoor_source_room_a
+      to: "none"
+      for: "00:03:00"
+      id: both_sources_lost
+  conditions:
+    - condition: state
+      entity_id: input_boolean.air_ble_first_room_a
+      state: "on"
+  actions:
+    - choose:
+        - conditions:
+            - condition: template
+              value_template: "{{ trigger.id == 'both_sources_lost' and is_state('sensor.air_indoor_source_room_a', 'none') }}"
+          sequence:
+            - action: system_log.write
+              data:
+                level: warning
+                message: "Air sensor health: room_a: BLE and Xiaomi PM inputs unavailable for 3 min"
+            - action: telegram_bot.send_message
+              continue_on_error: true
+              data:
+                parse_mode: plain_text
+                message: "Room A: PM2.5/PM10 unavailable from BLE and Xiaomi Cloud for over three minutes. Check the sensors and connectivity."
+        - conditions:
+            - condition: template
+              value_template: "{{ trigger.id == 'ble_degraded' and is_state('binary_sensor.air_ble_valid_room_a', 'off') and is_state('binary_sensor.air_xiaomi_valid_room_a', 'on') and is_state('sensor.air_indoor_source_room_a', 'xiaomi') }}"
+          sequence:
+            - action: system_log.write
+              data:
+                level: warning
+                message: "Air sensor health: room_a: BLE unavailable for 10 min; Xiaomi fallback active"
+            - action: telegram_bot.send_message
+              continue_on_error: true
+              data:
+                parse_mode: plain_text
+                message: "Room A: Qingping BLE unavailable for over ten minutes. Xiaomi Cloud fallback is active. Check BLE collector and MQTT."

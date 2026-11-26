@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "home": {
+    "time_zone": "UTC",
+    "country": "US",
+    "currency": "USD"
+  },
+  "quiet_hours": {
+    "start": "22:00",
+    "end": "07:00"
+  },
+  "control": {
+    "start_percent": 80,
+    "stop_percent": 46.7
+  },
+  "telemetry": {
+    "retention_days": 10
+  },
+  "notifications": {
+    "entity": null
+  },
+  "providers": {
+    "airly": null,
+    "weather": null
+  },
+  "rooms": {
+    "room_a": {
+      "name": "Room A",
+      "pm25": "sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4",
+      "pm10": "sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5",
+      "co2": "sensor.cgllc_sg_example_a_cgdn1_co2_density_p_3_8",
+      "temperature": "sensor.cgllc_sg_example_a_cgdn1_temperature_p_3_7",
+      "humidity": "sensor.cgllc_sg_example_a_cgdn1_relative_humidity_p_3_1",
+      "purifier": "switch.xiaomi_sg_example_a_cpa4_on_p_2_1",
+      "mode": "select.xiaomi_sg_example_a_cpa4_mode_p_2_4",
+      "level": "number.xiaomi_sg_example_a_cpa4_favorite_level_p_9_11",
+      "filter": null,
+      "purifier_pm25": null,
+      "ble_device": null,
+      "emergency_start_percent": 133.3
+    },
+    "room_b": {
+      "name": "Room B",
+      "pm25": "sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4",
+      "pm10": "sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5",
+      "co2": "sensor.cgllc_sg_example_b_cgdn1_co2_density_p_3_8",
+      "temperature": "sensor.cgllc_sg_example_b_cgdn1_temperature_p_3_7",
+      "humidity": "sensor.cgllc_sg_example_b_cgdn1_relative_humidity_p_3_1",
+      "purifier": "switch.xiaomi_sg_example_b_cpa4_on_p_2_1",
+      "mode": "select.xiaomi_sg_example_b_cpa4_mode_p_2_4",
+      "level": "number.xiaomi_sg_example_b_cpa4_favorite_level_p_9_11",
+      "filter": null,
+      "purifier_pm25": null,
+      "ble_device": null,
+      "emergency_start_percent": 100
+    }
+  }
+}

@@ -1,0 +1,20 @@
+# Optional isolated TLS MQTT transport; starts only when explicitly selected.
+name: airquality-mqtt
+services:
+  mqtt:
+    image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0}
+    restart: "no"
+    ports:
+      - "127.0.0.1:18883:8883"
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./acl:/mosquitto/config/acl:ro
+      - ../../mqtt-runtime:/mosquitto/secrets:ro
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"

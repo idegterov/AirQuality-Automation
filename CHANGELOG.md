@@ -1,0 +1,11 @@
+# Changelog
+
+## v1.0.0-rc.1 — candidate scope (unreleased)
+
+- Portable two-room configuration generator with separate room mappings, configurable quiet hours and thresholds.
+- Indoor-first adaptive purifier controller, independent room gates and global override.
+- Optional BLE collector and authenticated TLS MQTT transport, outdoor provider integrations and external notifications.
+- Local telemetry retention and time zone configuration, dashboard cards and synthetic runtime.
+- Regression tests, actual synthetic dashboard screenshot, hosted clean-install and transport tests, operational guidance and dependency notices.
+
+Cloud telemetry export is excluded. No release or project license has been published.

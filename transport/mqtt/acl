@@ -1,0 +1,6 @@
+user collector
+topic write air-automation/shadow/qingping/collector/availability
+topic write air-automation/shadow/qingping/+/state
+topic write air-automation/shadow/qingping/+/availability
+user homeassistant
+topic read air-automation/shadow/qingping/#

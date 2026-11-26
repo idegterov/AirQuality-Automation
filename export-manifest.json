@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "files": [
+    {
+      "path": ".env.example",
+      "sha256": "bf3923928045d044bc29f6bd781b9f9b06db4be6729e0f21416d7c6efb14f6d6"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "8e5e3a6a45a7574dd8df822e88031c8b3be13bc667836169a7a64639992ac1c4"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "12513cfb44f3f4f696f9c9894aee05525991735c447339782f8b89952fc9c0e5"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "0fd9c99a758aaabe6ba77d0f52f58a30e506bde17ad9202b0504eb9ebf47ed6b"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "877660fb0468e89f9c46078bbc814d5161c08bc6d2751693d4d3d03cc393a480"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "sha256": "2da4b38e6291635b8d6f595e6c1e973fcf2bf121484f566603840e082f67cd4f"
+    },
+    {
+      "path": "README.md",
+      "sha256": "714481573a69df9249b432ae1f7d33e14e3750909467c5e3daedfa99acbfd40e"
+    },
+    {
+      "path": "SECURITY.md",
+      "sha256": "d2ca1f0b7ccf45e437ffe3fb97e8a3dd8f84128b4febbfff6e61be558e218733"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "sha256": "24dcdc30080a94584da93ece0c0266a387721a286ec6c0a2dc752034426ff87c"
+    },
+    {
+      "path": "compose.yaml",
+      "sha256": "7358487c60777a0abdefe51742071f0e40c4aa8af280f0f8607b7af98858e51e"
+    },
+    {
+      "path": "config/automations.yaml",
+      "sha256": "10c82185f77269461bb1e292ace401498821ed76d8244adceac615f67cc8dad8"
+    },
+    {
+      "path": "config/configuration.yaml",
+      "sha256": "9f1857c4de9a073aa0fa3b48ead7aac90c7c385dd4d1d6a5bdb3e5c4ad6b5cd4"
+    },
+    {
+      "path": "config/scripts.yaml",
+      "sha256": "5408cd2fd08454e8797487d4a91fd25a7416d0fd74d08d275126a5310e366f83"
+    },
+    {
+      "path": "config/www/air-quality-card.js",
+      "sha256": "521ee6e2f2cff09c17c9cd82d5d69805eb6f25e7920433cae058f4a0a4cea60f"
+    },
+    {
+      "path": "config/www/room-air-card.js",
+      "sha256": "217f3c5d0f5e8c8ea920e8c0cddb46af0ae72a4d83be7fafb806b3664e5e9d1a"
+    },
+    {
+      "path": "docs/architecture.md",
+      "sha256": "997cab74d1f4d08d3bf29b411b5237deaec89816c5f56331033ac3b06e5b85b6"
+    },
+    {
+      "path": "docs/automation-logic.md",
+      "sha256": "a8fc7fbd087cebc473eef158a7c5e58189f631ea76d7f0606cb85e14398b66e7"
+    },
+    {
+      "path": "docs/ble-mqtt.md",
+      "sha256": "d519a1f48b40102bbd3931746be055ff74e061b54cfef088051242840e1a790a"
+    },
+    {
+      "path": "docs/configuration.md",
+      "sha256": "36e56e812bb379def9ad3299dd655149a9f887866b9948f50493697ddde59b1b"
+    },
+    {
+      "path": "docs/operations.md",
+      "sha256": "00bf07b7d8882eb94e334c43ccc99a623c13c28bdaf3784e6cc3c1ec4741ec08"
+    },
+    {
+      "path": "docs/privacy.md",
+      "sha256": "6be6c45d52d18ee85bc1045c838c4cdf1142c6130e098c67adf0c3897efc66de"
+    },
+    {
+      "path": "docs/quickstart.md",
+      "sha256": "c5468f051773572f0d170e594c4fcfafde37edffe69b764b31eec755788aef4c"
+    },
+    {
+      "path": "docs/screenshots/dashboard-synthetic.png",
+      "sha256": "c7bd542027eb87a25c5c9dd7600f4edb21c9fc1e75045d41234c384ee82ba768"
+    },
+    {
+      "path": "scripts/air-telemetry.py",
+      "sha256": "a6cd26aa4ad22806b4e87071a139c60e6ff041f881eb6906c5f8e1ea36034919"
+    },
+    {
+      "path": "scripts/configure.py",
+      "sha256": "68d374500e92fdaa8a02cf27cbd436679e001682dc2b9703b5f28e0bb91faade"
+    },
+    {
+      "path": "scripts/demo.py",
+      "sha256": "468eca52f554a24c87c98539f16aa31396ba9c3e95c6b47897edbe96bdfbd775"
+    },
+    {
+      "path": "scripts/qingping_ble_collector.py",
+      "sha256": "80dba83c9ab27d2562ca8f68629de4728d01426c503ab95100b9b068f46180a8"
+    },
+    {
+      "path": "scripts/qingping_ble_storage.py",
+      "sha256": "14c200f8cf9fe9bb8164d5286c5bc0ef2f181eeb6679ce1987f4a98fd909e64d"
+    },
+    {
+      "path": "scripts/requirements-qingping-ble.txt",
+      "sha256": "706087b004a8cdf392defb0e48efb7f3767c6304a11442bfc114a76cb532a785"
+    },
+    {
+      "path": "scripts/requirements-tests.txt",
+      "sha256": "2d7e9944dd39547088d394ffb086cd1277d05153c69a4c07010d003393c605b1"
+    },
+    {
+      "path": "secrets.example.yaml",
+      "sha256": "20f4a5240610d031986254d2d5ff1db42f8ef2bc5a9d397e105a8ce826c897c3"
+    },
+    {
+      "path": "settings.example.json",
+      "sha256": "835c42ce5998deba4a4079dc6dc5977ddc9aa3823dc94d83adbb29d7dc98b932"
+    },
+    {
+      "path": "tests/ha_browser_smoke.py",
+      "sha256": "336f6f4e58bffa4d9879758da4ea4087f5d23dea5ac5e11bbeb6fa943e68db14"
+    },
+    {
+      "path": "tests/ha_demo_smoke.py",
+      "sha256": "4a470abcb2c7bcfc59bdb96e6ab2c8a2e7d0c508889a461064518d6167251731"
+    },
+    {
+      "path": "tests/ha_extended_smoke.py",
+      "sha256": "69f2417f954ed4b276af3736a071332165721e3049cb21300c7de737bb46e16b"
+    },
+    {
+      "path": "tests/mqtt_transport_smoke.py",
+      "sha256": "4acdb0d0d10e24493c7c0c156bef825838cf4b67580524cec0afd8751e10f6a6"
+    },
+    {
+      "path": "tests/run_mqtt_smoke.sh",
+      "sha256": "cea1a4cf1b9ac662740ab89d5d8f15016c0088f970be0dfdcc40ee4dcd9fe3f7"
+    },
+    {
+      "path": "tests/test_configure.py",
+      "sha256": "42e3d049520d0066aeb632f6604ed10facde9810fdc15ab30a98ec24e36cfab0"
+    },
+    {
+      "path": "tests/test_docs.py",
+      "sha256": "8b81ab7e5baf03ea81cb427ae4dc5dbb63ebc3ee21cca197feae3489386060d2"
+    },
+    {
+      "path": "tests/test_room_controller.py",
+      "sha256": "931055ba4545222693eeac3f262022747f3f9c3d90f8403f7d96241f58be81d8"
+    },
+    {
+      "path": "transport/mqtt/acl",
+      "sha256": "4ece5afa2b52760afcf1f72ed44d39e73c69798721bd1bef045f7633a371692a"
+    },
+    {
+      "path": "transport/mqtt/compose.yaml",
+      "sha256": "e39dd34e3d05b37266221085ada23b62bde004fd4ca8849d24e9265ffd1d3bac"
+    },
+    {
+      "path": "transport/mqtt/mosquitto.conf",
+      "sha256": "be6d465a8a8f3465be0a263d971a0af3c617d220205fa87f2f98c49f67f3558e"
+    }
+  ]
+}
