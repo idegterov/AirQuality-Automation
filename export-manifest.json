@@ -19,15 +19,19 @@
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "877660fb0468e89f9c46078bbc814d5161c08bc6d2751693d4d3d03cc393a480"
+      "sha256": "6931029ecf68d68daf884bb3b1b3c4b576686507f63e1abadfd14f81f1373dd1"
     },
     {
       "path": "CONTRIBUTING.md",
       "sha256": "1d374edb2409f6d6162a1b6d7da890951498d9db2ad5d220a375ba1583fceb98"
     },
     {
+      "path": "LICENSE",
+      "sha256": "60c36fa8922724e674ff0baedb1a4e702eefef59be6ade2385f70d2befd5fab8"
+    },
+    {
       "path": "README.md",
-      "sha256": "eec49a8e7e5eacd5c15cb2ad9d0438ce8ee5f6ab7fba93455bc78e7b2445172d"
+      "sha256": "31128f99aeb296686629a336a7dc183f038e963c0b3c2c082f190775ee129b94"
     },
     {
       "path": "SECURITY.md",
@@ -35,7 +39,7 @@
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "sha256": "24dcdc30080a94584da93ece0c0266a387721a286ec6c0a2dc752034426ff87c"
+      "sha256": "ff459c3d17e6afac496191167a59d7f090039a949ed7adce2e7f762a51e740b7"
     },
     {
       "path": "compose.yaml",

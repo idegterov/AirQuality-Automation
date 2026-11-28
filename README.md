@@ -52,7 +52,7 @@ Settings, device IDs, credentials, coordinates and telemetry live in local files
 
 ## Status and limits
 
-Release candidate `v1.0.0-rc.1`, not yet released. No project license has been granted yet.
+Release candidate `v1.0.0-rc.1`, not yet released. Licensed under the [MIT License](LICENSE).
 
 - It is a two-room reference setup.
 - Home Assistant reporting a state change does not prove the purifier responded; check the fan itself.

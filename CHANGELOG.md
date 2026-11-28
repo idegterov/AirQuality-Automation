@@ -8,4 +8,4 @@
 - Local telemetry retention and time zone configuration, dashboard cards and synthetic runtime.
 - Regression tests, actual synthetic dashboard screenshot, hosted clean-install and transport tests, operational guidance and dependency notices.
 
-Cloud telemetry export is excluded. No release or project license has been published.
+Cloud telemetry export is excluded. The project is licensed under MIT. No release has been published yet.
