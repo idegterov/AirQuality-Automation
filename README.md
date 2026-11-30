@@ -64,18 +64,33 @@ The room index is `max(PM2.5 / 15, PM10 / 45) × 100 %`.
 
 - **Start:** the raw index and its five-minute average reach 80 % (12 µg/m³ of PM2.5), after at least 10 minutes off.
 - **Stop:** both fall to 46.7 % (7 µg/m³ of PM2.5), after at least 10 minutes on.
-- **Spike:** a raw index of 133.3 % in Room A or 100 % in Room B starts the purifier at once.
+- **Spike:** a raw index of 133.3 % in Room A or 100 % in Room B starts the purifier at once. Room A's default is higher so that short spikes from a noisy monitor do not start its purifier. Each room sets its own value.
 - **Fan speed:** levels 1–10 by day and 1–5 during quiet hours, changed gradually.
 - **Rooms are independent:** each has its own readings, thresholds and on/off switch.
 - **You can step in:** a global override stops all automatic commands.
 
 With a room's automation on, the controller also stops a purifier you started by hand once the air is clean. The full rules, including stale data and Sleep mode, are in [automation logic](docs/automation-logic.md).
 
+## Alerts and history
+
+| What you get | When | Needs |
+|---|---|---|
+| Ventilation reminder | CO2 above 1,000 ppm for five minutes, then hourly while it stays high; switch per room | CO2 reading |
+| Outdoor air change | outdoor PM2.5 and its forecast turn bad, or recover | Airly |
+| Window check | indirect signs that polluted outdoor air is getting in | Airly |
+| Source failure | BLE lost for 10 minutes, or no PM source for 3 minutes | BLE-first mode |
+| Command not confirmed | Home Assistant does not report the new purifier state within 60 seconds | — |
+| Measurement history | a sample every five minutes in a local database, with CSV export | — |
+
+Alerts appear in Home Assistant unless you set a notify entity. None of them commands a purifier.
+
 ## Try it without hardware
 
 You need Python 3.11+, Docker with Compose and a browser.
 
 ```sh
+git clone https://github.com/idegterov/AirQuality-Automation.git
+cd AirQuality-Automation
 python3 scripts/demo.py --output runtime
 docker compose up -d
 ```
@@ -84,12 +99,22 @@ Open http://127.0.0.1:18123, create a test account and open the Air Quality dash
 
 ## Use it with your devices
 
-1. Add the monitors and purifiers to your Home Assistant and note their entity IDs.
-2. Copy `settings.example.json` to `settings.local.json`. Set the time zone, room names and entity IDs.
-3. Move the demo runtime out of the way (`mv runtime demo-runtime`), then run `python3 scripts/configure.py --settings settings.local.json --output runtime`.
+The generator builds a separate Home Assistant configuration and does not merge into one you already run. Add your devices to that instance. Their entity IDs are known only after that, so setup takes two passes:
+
+1. Build a runtime from the example settings, start it and add your device integrations.
+2. Copy `settings.example.json` to `settings.local.json`. Set the time zone, room names and the entity IDs you now see.
+3. Build a new runtime from your settings and carry your account and integrations over to it.
 4. Test manual control with automation off, then enable one room at a time.
 
-`compose.yaml` is an isolated example: it listens on localhost only and does not restart after a reboot. Adapt it for a permanent installation. All settings are described in [configuration](docs/configuration.md).
+Commands: [connect your devices](docs/configuration.md#connect-your-devices). This path has not been tested end to end; keep the first runtime until the second one works.
+
+`compose.yaml` is an isolated example. Adapt it for a permanent installation:
+
+- it listens on `127.0.0.1:18123` only and does not restart after a reboot;
+- it has no host network and no access to the host's Bluetooth, so do not expect local discovery or Home Assistant's Bluetooth integrations to work;
+- Xiaomi Home sign-in needs a different address, see [connect your devices](docs/configuration.md#xiaomi-home-sign-in).
+
+All settings are described in [configuration](docs/configuration.md).
 
 ## Project layout
 

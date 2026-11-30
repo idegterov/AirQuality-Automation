@@ -31,6 +31,8 @@ flowchart TD
 | Spike start, Room B | 100 % | `rooms.room_b.emergency_start_percent` |
 | Quiet hours | 22:00–07:00 | `quiet_hours` |
 
+A spike skips the five-minute average and the 10-minute off time. Room A's default is higher so that short spikes from a noisy monitor do not start its purifier.
+
 ## Fan level
 
 | Index | Base level |
@@ -80,4 +82,4 @@ After a command the controller waits up to 60 seconds for Home Assistant to repo
 
 ## Alerts
 
-CO2 above 1,000 ppm, likely outdoor pollution coming in through a window and changes in outdoor air quality produce notifications. A silent sensor produces a log warning. None of these commands a purifier.
+CO2 above 1,000 ppm, likely outdoor pollution coming in through a window and changes in outdoor air quality produce notifications. In BLE-first mode, losing BLE for 10 minutes or every PM source for 3 minutes produces a log warning and a notification. None of these commands a purifier.
