@@ -119,12 +119,12 @@ const HTML = `<style>${STYLE}</style>
 const GREEN = "#43a047", ORANGE = "#fb8c00", RED = "#e53935";
 // Fallback for existing UI-stored cards still containing the legacy shared 'override' field.
 const ROOM_AUTOMATION = {
-  "switch.xiaomi_sg_example_b_cpa4_on_p_2_1": "input_boolean.air_automation_room_b_enabled",
-  "switch.xiaomi_sg_example_a_cpa4_on_p_2_1": "input_boolean.air_automation_room_a_enabled",
+  "switch.xiaomi_example_b_cpa4_on_p_2_1": "input_boolean.air_automation_room_b_enabled",
+  "switch.xiaomi_example_a_cpa4_on_p_2_1": "input_boolean.air_automation_room_a_enabled",
 };
 const ROOM_CO2_IDS = {
-  "switch.xiaomi_sg_example_b_cpa4_on_p_2_1": "air_co2_ventilation_room_b",
-  "switch.xiaomi_sg_example_a_cpa4_on_p_2_1": "air_co2_ventilation_room_a",
+  "switch.xiaomi_example_b_cpa4_on_p_2_1": "air_co2_ventilation_room_b",
+  "switch.xiaomi_example_a_cpa4_on_p_2_1": "air_co2_ventilation_room_a",
 };
 const ready = (st) => Boolean(st) && st.state !== "unknown" && st.state !== "unavailable";
 const band = (v, warn, bad) => (v < warn ? GREEN : v < bad ? ORANGE : RED);

@@ -32,8 +32,8 @@ ROOM_ENTITIES = SETTINGS.get("rooms", {})
 MAX_STORE_BYTES = 20 * 1024 * 1024
 PERIOD_SECONDS = 300
 ROOMS = {
-    "room_b": ("cgllc_sg_example_b_cgdn1", "xiaomi_sg_example_b_cpa4"),
-    "room_a": ("cgllc_sg_example_a_cgdn1", "xiaomi_sg_example_a_cpa4"),
+    "room_b": ("cgllc_example_b_cgdn1", "xiaomi_example_b_cpa4"),
+    "room_a": ("cgllc_example_a_cgdn1", "xiaomi_example_a_cpa4"),
 }
 Q_SENSORS = {
     "indoor_pm25": "pm2_5_density_p_3_4",

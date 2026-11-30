@@ -28,8 +28,8 @@ ROOMS = ("room_a", "room_b")
 def reference(room, field):
     domain, suffix = FIELDS[field]
     letter = room[-1]
-    prefix = ("xiaomi_sg_example_" + letter + "_cpa4" if field in ("purifier", "mode", "level")
-              else "cgllc_sg_example_" + letter + "_cgdn1")
+    prefix = ("xiaomi_example_" + letter + "_cpa4" if field in ("purifier", "mode", "level")
+              else "cgllc_example_" + letter + "_cgdn1")
     return domain + "." + prefix + "_" + suffix
 
 
