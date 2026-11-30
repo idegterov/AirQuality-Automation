@@ -41,7 +41,19 @@ flowchart TD
 | 100–133.3 % | 6 |
 | 133.3 % and above | 10 |
 
-A rising trend adds one or two levels, a falling trend removes one. The result is limited to 10 by day and 5 during quiet hours. The level moves in steps: normally no more than one increase in five minutes and one decrease in ten. It rises sooner at 100 % and above, and falls after five minutes when the room is clearly clean.
+The base level comes from the five-minute average; at 100 % and above the raw value counts if it is higher. A five-minute trend of +10 percentage points adds one level, +20 adds two, and −15 removes one. The result is limited to 10 by day and 5 during quiet hours.
+
+A running purifier moves toward that target in steps. 70 % is the soft escalation point: it changes the step size, not the start or stop thresholds.
+
+| Direction | Condition | Largest step | Wait since the last level change |
+|---|---|---|---|
+| Up | raw index at 100 % or more | 3 | none |
+| Up | level based on 70 % or more, or trend of +20 | 2 | 5 minutes |
+| Up | otherwise | 1 | 5 minutes |
+| Down | raw and average below 70 %, no rise of 10 or more | 2 | 5 minutes |
+| Down | otherwise | 1 | 10 minutes |
+
+The controller checks every two minutes, so a change can come that much later than the wait.
 
 ## Quiet hours
 

@@ -151,9 +151,9 @@ sensor:
     sampling_size: 60
     precision: 1
 
-  # Time-weighted five-minute PM signals for 35% STOP / 50% START hysteresis.
-  # Coverage below 50% falls back to the current raw reading, while raw >=100%
-  # always bypasses smoothing and the 15-minute off cooldown.
+  # Time-weighted five-minute PM signals for the start/stop hysteresis (defaults 80% / 46.7%).
+  # Coverage below 50% falls back to the current raw reading, while a raw value at the room's
+  # spike threshold bypasses smoothing and the 10-minute off cooldown.
   - platform: statistics
     name: Air PM smoothed Room A 5m
     unique_id: air_pm_smoothed_room_a_5m
