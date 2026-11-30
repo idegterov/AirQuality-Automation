@@ -35,7 +35,7 @@ flowchart LR
   K -- "power, mode, fan level<br/>(via the purifier integration)" --> P
 ```
 
-Pick one primary path for the monitor readings. The BLE collector can be added on top of it, with automatic fallback to the primary path. Outdoor data never starts or stops a purifier.
+The original home installation reads the monitors locally over Bluetooth, falls back to the cloud readings and sends purifier commands through the Xiaomi Home integration. Other setups can use a single path for everything the monitors report. Outdoor data never starts or stops a purifier.
 
 ## Hardware
 
@@ -52,9 +52,9 @@ Other monitors are listed in [sensors and data](docs/data-sources.md).
 
 | Path | How it works | Strengths | Limits | Status here |
 |---|---|---|---|---|
-| **Cloud** | Devices report to Xiaomi Cloud, the [Xiaomi Home](https://github.com/XiaoMi/ha_xiaomi_home) integration receives updates from it | Works from any host, including a remote VM | Needs internet and a Xiaomi account; readings can arrive later than over a local path | Reference setup |
+| **Cloud** | Devices report to Xiaomi Cloud, the [Xiaomi Home](https://github.com/XiaoMi/ha_xiaomi_home) integration receives updates from it | Works from any host, including a remote VM | Needs internet and a Xiaomi account; readings can arrive later than over a local path | In use: purifier control and fallback readings |
 | **Local Wi-Fi** | Home Assistant talks to devices on the same network | No round trip through a cloud | Support depends on the model and integration | Not tested with this project |
-| **Bluetooth** | Monitors broadcast readings, a nearby receiver listens | No pairing, works without internet | Short range; sensors only, purifiers still need Wi-Fi or cloud control | Collector included |
+| **Bluetooth** | Monitors broadcast readings, a nearby receiver listens | Local reading, no pairing, no vendor cloud | Short range; sensors only, purifiers still need Wi-Fi or cloud control | In daily use: primary readings, via the included collector |
 
 Integration choices and caveats: [sensors and data](docs/data-sources.md#getting-the-data).
 

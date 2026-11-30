@@ -45,7 +45,7 @@ The generator only needs entity IDs, so the transport is whatever your Home Assi
 
 [Xiaomi Home](https://github.com/XiaoMi/ha_xiaomi_home), Xiaomi's integration, signs in to your Xiaomi account. Monitors and purifiers send data to Xiaomi Cloud, and the integration subscribes to updates there. It is installed separately.
 
-This is the reference path. It works wherever Home Assistant runs. It depends on your internet connection and the vendor's service, and updates can arrive with more delay than over a local path. This project has no latency measurements for any path.
+The original installation uses it for purifier commands and as the fallback for monitor readings. It works wherever Home Assistant runs. It depends on your internet connection and the vendor's service, and updates can arrive with more delay than over a local path. This project has no latency measurements for any path.
 
 ### Local Wi-Fi
 
@@ -63,6 +63,8 @@ The Qingping Air Monitor Lite broadcasts its readings over Bluetooth Low Energy.
 
 1. **Home Assistant's Qingping integration.** Needs a Bluetooth adapter on the host or an ESPHome Bluetooth proxy. It provides all five readings, so these entities can serve as the primary source.
 2. **The collector in this repository.** Runs on a Linux machine near the monitors and publishes to an authenticated TLS MQTT broker, so Home Assistant can be elsewhere. It supplies PM2.5, PM10 and CO2 on top of the primary source, which stays as the fallback. Setup: [BLE/MQTT](ble-mqtt.md).
+
+The original installation uses the collector as its primary source. It is switched on per room with [BLE-first mode](automation-logic.md#ble-first-mode), which is off in a new runtime.
 
 Purifiers are not controlled over Bluetooth here.
 
