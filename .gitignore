@@ -4,6 +4,7 @@
 *.sqlite
 *.db
 *.log
+*.jsonl
 __pycache__/
 .venv*/
 

@@ -16,7 +16,7 @@ lovelace:
     # /local is cached by the browser for 31 days: bump ?v= after every change to the card files.
     - url: /local/air-quality-card.js?v=5
       type: module
-    - url: /local/room-air-card.js?v=8
+    - url: /local/room-air-card.js?v=9
       type: module
   dashboards:
     air-quality:
@@ -177,7 +177,7 @@ sensor:
   - platform: statistics
     name: Air PM25 trend Room B 10m
     unique_id: air_pm25_trend_room_b_10m
-    entity_id: sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4
+    entity_id: sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4
     state_characteristic: change
     max_age:
       minutes: 10
@@ -186,7 +186,7 @@ sensor:
   - platform: statistics
     name: Air PM25 trend Room A 10m
     unique_id: air_pm25_trend_room_a_10m
-    entity_id: sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4
+    entity_id: sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4
     state_characteristic: change
     max_age:
       minutes: 10
@@ -242,8 +242,8 @@ template:
       - name: Air Xiaomi valid Room A
         unique_id: air_xiaomi_valid_room_a
         state: >-
-          {% set pm25 = 'sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4' %}
-          {% set pm10 = 'sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5' %}
+          {% set pm25 = 'sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4' %}
+          {% set pm10 = 'sensor.cgllc_example_a_cgdn1_pm10_density_p_3_5' %}
           {{ is_number(states(pm25)) and is_number(states(pm10))
              and 0 <= states(pm25) | float <= 1000 and 0 <= states(pm10) | float <= 1000
              and (as_timestamp(now()) - as_timestamp(states[pm25].last_reported, 0)) < 600
@@ -264,8 +264,8 @@ template:
       - name: Air Xiaomi valid Room B
         unique_id: air_xiaomi_valid_room_b
         state: >-
-          {% set pm25 = 'sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4' %}
-          {% set pm10 = 'sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5' %}
+          {% set pm25 = 'sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4' %}
+          {% set pm10 = 'sensor.cgllc_example_b_cgdn1_pm10_density_p_3_5' %}
           {{ is_number(states(pm25)) and is_number(states(pm10))
              and 0 <= states(pm25) | float <= 1000 and 0 <= states(pm10) | float <= 1000
              and (as_timestamp(now()) - as_timestamp(states[pm25].last_reported, 0)) < 600
@@ -284,18 +284,18 @@ template:
           {% if is_state('input_boolean.air_ble_first_room_a', 'on') %}
           {{ states('sensor.air_indoor_source_room_a') in ['ble', 'xiaomi'] }}
           {% else %}
-          {{ states('sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4') not in ['unknown', 'unavailable']
-             and states('sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5') not in ['unknown', 'unavailable'] }}
+          {{ states('sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4') not in ['unknown', 'unavailable']
+             and states('sensor.cgllc_example_a_cgdn1_pm10_density_p_3_5') not in ['unknown', 'unavailable'] }}
           {% endif %}
         state: >-
           {% if not is_state('input_boolean.air_ble_first_room_a', 'on') %}
-          {{ ([states('sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4') | float / 15,
-               states('sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5') | float / 45] | max * 100) | round(1) }}
+          {{ ([states('sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4') | float / 15,
+               states('sensor.cgllc_example_a_cgdn1_pm10_density_p_3_5') | float / 45] | max * 100) | round(1) }}
           {% else %}
           {% set ble = ([states('sensor.qingping_ble_shadow_room_a_pm25') | float(0) / 15,
                          states('sensor.qingping_ble_shadow_room_a_pm10') | float(0) / 45] | max * 100) %}
-          {% set xiaomi = ([states('sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4') | float(0) / 15,
-                            states('sensor.cgllc_sg_example_a_cgdn1_pm10_density_p_3_5') | float(0) / 45] | max * 100) %}
+          {% set xiaomi = ([states('sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4') | float(0) / 15,
+                            states('sensor.cgllc_example_a_cgdn1_pm10_density_p_3_5') | float(0) / 45] | max * 100) %}
           {% set fresh = ([ble] if is_state('binary_sensor.air_ble_valid_room_a', 'on') else [])
                          + ([xiaomi] if is_state('binary_sensor.air_xiaomi_valid_room_a', 'on') else []) %}
           {% set chosen = ble if is_state('sensor.air_indoor_source_room_a', 'ble') else xiaomi %}
@@ -314,18 +314,18 @@ template:
           {% if is_state('input_boolean.air_ble_first_room_b', 'on') %}
           {{ states('sensor.air_indoor_source_room_b') in ['ble', 'xiaomi'] }}
           {% else %}
-          {{ states('sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4') not in ['unknown', 'unavailable']
-             and states('sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5') not in ['unknown', 'unavailable'] }}
+          {{ states('sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4') not in ['unknown', 'unavailable']
+             and states('sensor.cgllc_example_b_cgdn1_pm10_density_p_3_5') not in ['unknown', 'unavailable'] }}
           {% endif %}
         state: >-
           {% if not is_state('input_boolean.air_ble_first_room_b', 'on') %}
-          {{ ([states('sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4') | float / 15,
-               states('sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5') | float / 45] | max * 100) | round(1) }}
+          {{ ([states('sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4') | float / 15,
+               states('sensor.cgllc_example_b_cgdn1_pm10_density_p_3_5') | float / 45] | max * 100) | round(1) }}
           {% else %}
           {% set ble = ([states('sensor.qingping_ble_shadow_room_b_pm25') | float(0) / 15,
                          states('sensor.qingping_ble_shadow_room_b_pm10') | float(0) / 45] | max * 100) %}
-          {% set xiaomi = ([states('sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4') | float(0) / 15,
-                            states('sensor.cgllc_sg_example_b_cgdn1_pm10_density_p_3_5') | float(0) / 45] | max * 100) %}
+          {% set xiaomi = ([states('sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4') | float(0) / 15,
+                            states('sensor.cgllc_example_b_cgdn1_pm10_density_p_3_5') | float(0) / 45] | max * 100) %}
           {% set fresh = ([ble] if is_state('binary_sensor.air_ble_valid_room_b', 'on') else [])
                          + ([xiaomi] if is_state('binary_sensor.air_xiaomi_valid_room_b', 'on') else []) %}
           {% set chosen = ble if is_state('sensor.air_indoor_source_room_b', 'ble') else xiaomi %}
@@ -339,7 +339,7 @@ template:
         unit_of_measurement: ppm
         availability: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_b_co2' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_co2_density_p_3_8' %}
+          {% set xiaomi = 'sensor.cgllc_example_b_cgdn1_co2_density_p_3_8' %}
           {% set ble_ok = is_state('input_boolean.air_ble_first_room_b', 'on')
                           and is_state('binary_sensor.air_ble_valid_room_b', 'on')
                           and is_number(states(ble)) %}
@@ -348,7 +348,7 @@ template:
           {{ ble_ok or xiaomi_ok }}
         state: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_b_co2' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_co2_density_p_3_8' %}
+          {% set xiaomi = 'sensor.cgllc_example_b_cgdn1_co2_density_p_3_8' %}
           {% if is_state('input_boolean.air_ble_first_room_b', 'on')
                 and is_state('binary_sensor.air_ble_valid_room_b', 'on')
                 and is_number(states(ble)) %}
@@ -361,7 +361,7 @@ template:
         unit_of_measurement: µg/m³
         availability: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_b_pm25' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4' %}
+          {% set xiaomi = 'sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4' %}
           {% set ble_ok = is_state('input_boolean.air_ble_first_room_b', 'on')
                           and is_state('binary_sensor.air_ble_valid_room_b', 'on')
                           and is_number(states(ble)) %}
@@ -370,7 +370,7 @@ template:
           {{ ble_ok or xiaomi_ok }}
         state: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_b_pm25' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_b_cgdn1_pm2_5_density_p_3_4' %}
+          {% set xiaomi = 'sensor.cgllc_example_b_cgdn1_pm2_5_density_p_3_4' %}
           {% if is_state('input_boolean.air_ble_first_room_b', 'on')
                 and is_state('binary_sensor.air_ble_valid_room_b', 'on')
                 and is_number(states(ble)) %}
@@ -383,7 +383,7 @@ template:
         unit_of_measurement: ppm
         availability: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_a_co2' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_co2_density_p_3_8' %}
+          {% set xiaomi = 'sensor.cgllc_example_a_cgdn1_co2_density_p_3_8' %}
           {% set ble_ok = is_state('input_boolean.air_ble_first_room_a', 'on')
                           and is_state('binary_sensor.air_ble_valid_room_a', 'on')
                           and is_number(states(ble)) %}
@@ -392,7 +392,7 @@ template:
           {{ ble_ok or xiaomi_ok }}
         state: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_a_co2' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_co2_density_p_3_8' %}
+          {% set xiaomi = 'sensor.cgllc_example_a_cgdn1_co2_density_p_3_8' %}
           {% if is_state('input_boolean.air_ble_first_room_a', 'on')
                 and is_state('binary_sensor.air_ble_valid_room_a', 'on')
                 and is_number(states(ble)) %}
@@ -405,7 +405,7 @@ template:
         unit_of_measurement: µg/m³
         availability: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_a_pm25' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4' %}
+          {% set xiaomi = 'sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4' %}
           {% set ble_ok = is_state('input_boolean.air_ble_first_room_a', 'on')
                           and is_state('binary_sensor.air_ble_valid_room_a', 'on')
                           and is_number(states(ble)) %}
@@ -414,7 +414,7 @@ template:
           {{ ble_ok or xiaomi_ok }}
         state: >-
           {% set ble = 'sensor.qingping_ble_shadow_room_a_pm25' %}
-          {% set xiaomi = 'sensor.cgllc_sg_example_a_cgdn1_pm2_5_density_p_3_4' %}
+          {% set xiaomi = 'sensor.cgllc_example_a_cgdn1_pm2_5_density_p_3_4' %}
           {% if is_state('input_boolean.air_ble_first_room_a', 'on')
                 and is_state('binary_sensor.air_ble_valid_room_a', 'on')
                 and is_number(states(ble)) %}

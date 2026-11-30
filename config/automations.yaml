@@ -41,18 +41,18 @@
         fast_pm_pct: 133.3
         comfort_pm_pct: 70
         rooms:
-          - purifier: switch.xiaomi_sg_example_a_cpa4_on_p_2_1
-            mode: select.xiaomi_sg_example_a_cpa4_mode_p_2_4
-            level: number.xiaomi_sg_example_a_cpa4_favorite_level_p_9_11
+          - purifier: switch.xiaomi_example_a_cpa4_on_p_2_1
+            mode: select.xiaomi_example_a_cpa4_mode_p_2_4
+            level: number.xiaomi_example_a_cpa4_favorite_level_p_9_11
             indoor: sensor.air_indoor_pct_room_a
             smooth: sensor.air_pm_smoothed_room_a_5m
             trend: sensor.air_pm_trend_room_a_5m
             enabled: input_boolean.air_automation_room_a_enabled
             emergency_on_pm_pct: 133.3
             alert_last: input_datetime.air_command_alert_room_a_last
-          - purifier: switch.xiaomi_sg_example_b_cpa4_on_p_2_1
-            mode: select.xiaomi_sg_example_b_cpa4_mode_p_2_4
-            level: number.xiaomi_sg_example_b_cpa4_favorite_level_p_9_11
+          - purifier: switch.xiaomi_example_b_cpa4_on_p_2_1
+            mode: select.xiaomi_example_b_cpa4_mode_p_2_4
+            level: number.xiaomi_example_b_cpa4_favorite_level_p_9_11
             indoor: sensor.air_indoor_pct_room_b
             smooth: sensor.air_pm_smoothed_room_b_5m
             trend: sensor.air_pm_trend_room_b_5m
@@ -505,7 +505,7 @@
         current: "{{ state_attr('sensor.airly_outdoor_pm_pct', 'current') or {} }}"
         indoor: "{{ states('sensor.air_pm25_effective_room_b') }}"
         co2: "{{ states('sensor.air_co2_effective_room_b') }}"
-        speed: "{{ states('number.xiaomi_sg_example_b_cpa4_favorite_level_p_9_11') }}"
+        speed: "{{ states('number.xiaomi_example_b_cpa4_favorite_level_p_9_11') }}"
         trend: "{{ states('sensor.air_pm25_effective_trend_room_b_10m') }}"
         night: "{{ now().hour >= 22 or now().hour < 7 }}"
     - variables:
@@ -524,8 +524,8 @@
              and is_number(trend)
              and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_pm25_effective_trend_room_b_10m'].last_reported, 0) < 1200
              and (state_attr('sensor.air_pm25_effective_trend_room_b_10m', 'age_coverage_ratio') | float(0)) >= 0.5
-             and is_state('switch.xiaomi_sg_example_b_cpa4_on_p_2_1', 'on')
-             and is_state('select.xiaomi_sg_example_b_cpa4_mode_p_2_4', 'Manual')
+             and is_state('switch.xiaomi_example_b_cpa4_on_p_2_1', 'on')
+             and is_state('select.xiaomi_example_b_cpa4_mode_p_2_4', 'Manual')
              and outside | float > 20
              and indoor | float >= 10
              and outside | float - indoor | float >= 8
@@ -600,7 +600,7 @@
         current: "{{ state_attr('sensor.airly_outdoor_pm_pct', 'current') or {} }}"
         indoor: "{{ states('sensor.air_pm25_effective_room_a') }}"
         co2: "{{ states('sensor.air_co2_effective_room_a') }}"
-        speed: "{{ states('number.xiaomi_sg_example_a_cpa4_favorite_level_p_9_11') }}"
+        speed: "{{ states('number.xiaomi_example_a_cpa4_favorite_level_p_9_11') }}"
         trend: "{{ states('sensor.air_pm25_effective_trend_room_a_10m') }}"
         night: "{{ now().hour >= 22 or now().hour < 7 }}"
     - variables:
@@ -619,8 +619,8 @@
              and is_number(trend)
              and 0 <= as_timestamp(now()) - as_timestamp(states['sensor.air_pm25_effective_trend_room_a_10m'].last_reported, 0) < 1200
              and (state_attr('sensor.air_pm25_effective_trend_room_a_10m', 'age_coverage_ratio') | float(0)) >= 0.5
-             and is_state('switch.xiaomi_sg_example_a_cpa4_on_p_2_1', 'on')
-             and is_state('select.xiaomi_sg_example_a_cpa4_mode_p_2_4', 'Manual')
+             and is_state('switch.xiaomi_example_a_cpa4_on_p_2_1', 'on')
+             and is_state('select.xiaomi_example_a_cpa4_mode_p_2_4', 'Manual')
              and outside | float > 20
              and indoor | float >= 10
              and outside | float - indoor | float >= 8

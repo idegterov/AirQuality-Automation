@@ -1,23 +1,75 @@
 # AirQuality Automation
 
-**Home Assistant starts your air purifiers when the room needs it and stops them when the air is clean again.**
+**Home Assistant starts an air purifier when its room needs it and stops it when the air is clean again.**
 
-AirQuality Automation is a ready-made Home Assistant setup for two rooms. Each room has its own sensor and purifier. The controller reads PM2.5 and PM10 every two minutes, decides whether that room's purifier should run and at what speed, and shows both rooms, outdoor air and weather on one dashboard. It all runs on your own Home Assistant, with no cloud service in between.
+This is a two-room Home Assistant setup that grew out of a home installation and is published as a reusable template. Each room has an air quality monitor and a purifier. The controller evaluates PM2.5 and PM10 at least every two minutes and decides for each room whether to run the purifier and how fast. A dashboard shows both rooms next to outdoor air and weather.
 
 ![Synthetic Home Assistant dashboard showing outdoor air and two independent rooms](docs/screenshots/dashboard-synthetic.png)
 
-*Chromium screenshot of the synthetic demo. All readings and names are invented.*
+*Screenshot of the synthetic demo. All readings and names are invented.*
 
-## What it does
+## Architecture
 
-- **Runs on indoor readings.** The room index is `max(PM2.5 / 15, PM10 / 45) × 100 %`. A purifier starts at 80 % (12 µg/m³ PM2.5-equivalent) and stops at 46.7 % (7 µg/m³). Readings are smoothed over five minutes, so a short spike does not switch the fan.
-- **Treats each room separately.** Room A and Room B have their own gates and emergency thresholds: 133.3 % and 100 % by default. Polluted air in one room never changes the purifier in the other.
-- **Avoids on-off cycling.** A 10-minute minimum runtime and cooldown, plus hysteresis between start and stop, keep the purifier steady. Fan speed adapts between levels 1 and 14.
-- **Keeps nights quiet.** During quiet hours (22:00–07:00 in the example) a purifier left in Sleep mode stays there unless indoor PM stays high.
-- **Leaves you in charge.** A global manual override suppresses every automatic command, and each room's automation can be switched off on its own.
-- **Ignores stale data.** If a sensor stops reporting, the controller makes no decisions from old values. With the optional Qingping BLE sensor, it falls back to the room's Xiaomi-compatible Home Assistant sensor.
-- **Uses outdoor air as advice.** Airly and Open-Meteo data appear on the dashboard and feed advisories about outdoor pollution, CO2 and open windows (at most one window reminder per two hours). Outdoor data never blocks indoor purification.
-- **Keeps telemetry at home.** Measurements are stored locally for 1–30 days (10 by default) under a hard storage limit. Nothing is exported.
+```mermaid
+flowchart LR
+  subgraph room["Each room"]
+    M["Air quality monitor<br/>PM2.5, PM10, CO2, T, RH"]
+    P["Air purifier"]
+  end
+  C["Vendor cloud"]
+  B["BLE collector<br/>+ TLS MQTT broker"]
+  subgraph ha["Home Assistant"]
+    S["Source selection<br/>and freshness checks"]
+    K["Room controller"]
+    D["Dashboard, alerts,<br/>local history"]
+  end
+  O["Optional: Airly, Open-Meteo"]
+
+  M -- "Wi-Fi" --> C --> S
+  M -- "local Wi-Fi" --> S
+  M -- "Bluetooth" --> B --> S
+  M -- "Bluetooth, HA integration" --> S
+  S --> K
+  S --> D
+  O --> D
+  K -- "power, mode, fan level<br/>(via the purifier integration)" --> P
+```
+
+Pick one primary path for the monitor readings. The BLE collector can be added on top of it, with automatic fallback to the primary path. Outdoor data never starts or stops a purifier.
+
+## Hardware
+
+| Part | Reference choice | What it has to provide |
+|---|---|---|
+| Monitor, one per room | Qingping Air Monitor Lite (CGDN1) | PM2.5, PM10, CO2, temperature, humidity as five `sensor` entities |
+| Purifier, one per room | Xiaomi Smart Air Purifier 4 Compact | a power `switch`, a mode `select` with `Manual` and `Sleep`, a fan level `number` 1–14 |
+| Host | any machine or VM that runs Home Assistant in Docker | see [where to run it](docs/data-sources.md#where-to-run-home-assistant) |
+| Bluetooth, optional | Linux host with a BLE adapter near the monitors | only for the BLE collector |
+
+Other monitors are listed in [sensors and data](docs/data-sources.md).
+
+## Getting data from the devices
+
+| Path | How it works | Strengths | Limits | Status here |
+|---|---|---|---|---|
+| **Cloud** | Devices report to Xiaomi Cloud, the [Xiaomi Home](https://github.com/XiaoMi/ha_xiaomi_home) integration receives updates from it | Works from any host, including a remote VM | Needs internet and a Xiaomi account; readings can arrive later than over a local path | Reference setup |
+| **Local Wi-Fi** | Home Assistant talks to devices on the same network | No round trip through a cloud | Support depends on the model and integration | Not tested with this project |
+| **Bluetooth** | Monitors broadcast readings, a nearby receiver listens | No pairing, works without internet | Short range; sensors only, purifiers still need Wi-Fi or cloud control | Collector included |
+
+Integration choices and caveats: [sensors and data](docs/data-sources.md#getting-the-data).
+
+## How the controller decides
+
+The room index is `max(PM2.5 / 15, PM10 / 45) × 100 %`.
+
+- **Start:** the raw index and its five-minute average reach 80 % (12 µg/m³ of PM2.5), after at least 10 minutes off.
+- **Stop:** both fall to 46.7 % (7 µg/m³ of PM2.5), after at least 10 minutes on.
+- **Spike:** a raw index of 133.3 % in Room A or 100 % in Room B starts the purifier at once.
+- **Fan speed:** levels 1–10 by day and 1–5 during quiet hours, changed gradually.
+- **Rooms are independent:** each has its own readings, thresholds and on/off switch.
+- **You can step in:** a global override stops all automatic commands.
+
+With a room's automation on, the controller also stops a purifier you started by hand once the air is clean. The full rules, including stale data and Sleep mode, are in [automation logic](docs/automation-logic.md).
 
 ## Try it without hardware
 
@@ -28,37 +80,47 @@ python3 scripts/demo.py --output runtime
 docker compose up -d
 ```
 
-Open http://127.0.0.1:18123, create a test account and open the Air Quality dashboard. Raise indoor PM in one room and its purifier starts; lower it, and the purifier stops once smoothing and the minimum runtime have passed. The demo uses synthetic sensors and purifiers in a separate container on localhost, so an existing Home Assistant installation is not touched. Stop it with `docker compose down`.
+Open http://127.0.0.1:18123, create a test account and open the Air Quality dashboard. Turn on a room's automation and raise its indoor PM: the purifier starts. Lower PM and it stops after the average has dropped and the minimum runtime has passed. All devices are simulated. Stop the demo with `docker compose down`. Full walkthrough: [Quick Start](docs/quickstart.md).
 
-The full walkthrough is in [Quick Start](docs/quickstart.md).
+## Use it with your devices
 
-## Connect your devices
+1. Add the monitors and purifiers to your Home Assistant and note their entity IDs.
+2. Copy `settings.example.json` to `settings.local.json`. Set the time zone, room names and entity IDs.
+3. Move the demo runtime out of the way (`mv runtime demo-runtime`), then run `python3 scripts/configure.py --settings settings.local.json --output runtime`.
+4. Test manual control with automation off, then enable one room at a time.
 
-1. Copy `settings.example.json` to `settings.local.json` and set your time zone, room names and the entity IDs from your Home Assistant.
-2. Generate a new runtime: `python3 scripts/configure.py --settings settings.local.json --output runtime`.
-3. Test manual control with automation off, then enable one room at a time.
+`compose.yaml` is an isolated example: it listens on localhost only and does not restart after a reboot. Adapt it for a permanent installation. All settings are described in [configuration](docs/configuration.md).
 
-| Per room | Entities |
+## Project layout
+
+| Path | Contents |
 |---|---|
-| Sensors | PM2.5, PM10, CO2, temperature and humidity as `sensor` |
-| Purifier | power `switch`, mode `select` with `Manual` and `Sleep`, fan level `number` 1–14 |
-| Optional | filter and purifier PM sensors; Qingping BLE collector over authenticated TLS MQTT (Linux with Bluetooth); Airly; Open-Meteo; a notify entity |
-
-Before connecting real hardware, read [configuration](docs/configuration.md), [automation logic](docs/automation-logic.md), [BLE/MQTT](docs/ble-mqtt.md) and [operations](docs/operations.md).
+| `config/` | Home Assistant template: sensors, controller automations, dashboard cards |
+| `settings.example.json` | the settings file you copy and edit |
+| `scripts/configure.py` | builds a local `runtime/` from the template and your settings |
+| `scripts/demo.py` | builds a runtime with simulated devices |
+| `scripts/qingping_ble_collector.py` | optional BLE reader that publishes to MQTT |
+| `scripts/air-telemetry.py` | local measurement history |
+| `transport/mqtt/` | example TLS Mosquitto broker with access rules |
+| `tests/` | controller, generator and runtime tests |
+| `docs/` | documentation |
 
 ## Privacy
 
-Settings, device IDs, credentials, coordinates and telemetry live in local files that git ignores. The repository holds only synthetic examples. External providers and notifications stay off until you enable them. More in [privacy](docs/privacy.md) and [security](SECURITY.md).
+The repository is meant to hold only placeholders and synthetic data. Your entity IDs, Bluetooth addresses, API keys and station and location URLs go into `settings.local.json` and `runtime/`, which git ignores. Measurement history stays on the host for 1–30 days (10 by default). If you use the cloud path, the device vendor receives your readings. Outdoor providers and notifications are off until you configure them. More: [privacy](docs/privacy.md), [security](SECURITY.md).
 
 ## Status and limits
 
-Release candidate `v1.0.0-rc.1`, not yet released. Licensed under the [MIT License](LICENSE).
+Release candidate `v1.0.0-rc.1`, not yet released.
 
 - It is a two-room reference setup.
-- Home Assistant reporting a state change does not prove the purifier responded; check the fan itself.
+- The controller expects the entity shapes listed under [Hardware](#hardware). Other models need testing and may need changes.
+- A state change in Home Assistant does not prove the purifier responded; check the fan.
 - PM percentages compare current readings with reference values. They are not WHO exposure averages and make no health claims.
 - This is home automation, not a medical or safety-critical system.
 
 ## Documentation
 
-[Architecture](docs/architecture.md) · [Automation logic](docs/automation-logic.md) · [Configuration](docs/configuration.md) · [BLE/MQTT](docs/ble-mqtt.md) · [Operations](docs/operations.md) · [Privacy](docs/privacy.md) · [Security](SECURITY.md) · [Contributing and testing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Sensors and data](docs/data-sources.md) · [Architecture](docs/architecture.md) · [Automation logic](docs/automation-logic.md) · [Configuration](docs/configuration.md) · [BLE/MQTT](docs/ble-mqtt.md) · [Operations](docs/operations.md) · [Privacy](docs/privacy.md) · [Security](SECURITY.md) · [Contributing and testing](CONTRIBUTING.md) · [Changes](CHANGELOG.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+Licensed under the [MIT License](LICENSE).
